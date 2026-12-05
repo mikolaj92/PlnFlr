@@ -76,29 +76,22 @@ import Testing
     let leftID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
     let rightID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
     let source = Data("original-usdz".utf8)
-    let storeyID = UUID(uuidString: "00000000-0000-0000-0000-000000000004")!
     let scan = Workspace.Scan.State(id: UUID(uuidString: "00000000-0000-0000-0000-000000000097")!, label: "Skan", rooms: [], sourceUsdz: source)
     var state = Workspace.State(
-        projects: [.init(id: projectID, name: "Dom", scans: [scan], floors: [.init(id: originalID, name: "Salon", room: room)], selectedFloorIDs: [originalID],
-                         storeys: [Storey(id: storeyID, name: "Parter", heightMm: 0)])],
+        projects: [.init(id: projectID, name: "Dom", scans: [scan], floors: [.init(id: originalID, name: "Salon", room: room)], selectedFloorIDs: [originalID])],
         selectedProjectID: projectID
     )
-    state.projects[0].floors[0].storeyID = storeyID
     state.hasLoaded = true
     let store = await TestStoreActor(initialState: state) {
         Workspace().environment(\.workspaceFiles, WorkspaceFiles(load: { try storage.load() }, save: { try storage.save($0) }))
     }
     let (left, right) = try splitRoom(room, axis: .x, atMm: 1500)
-    var original = Workspace.Floor.State(id: originalID, name: "Salon", room: room)
-    original.storeyID = storeyID
-    var first = Workspace.Floor.State(id: leftID, name: "Salon A", room: left!, accessID: originalID)
-    var second = Workspace.Floor.State(id: rightID, name: "Salon B", room: right!, accessID: originalID)
-    first.storeyID = storeyID
-    second.storeyID = storeyID
+    let first = Workspace.Floor.State(id: leftID, name: "Salon A", room: left!, accessID: originalID)
+    let second = Workspace.Floor.State(id: rightID, name: "Salon B", room: right!, accessID: originalID)
     let expectedCorrection = GeometryCorrection(
         id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!,
         operation: .split(axis: .x, atMm: 1500),
-        before: [FloorSnapshot(original)],
+        before: [FloorSnapshot(Workspace.Floor.State(id: originalID, name: "Salon", room: room))],
         after: [FloorSnapshot(first), FloorSnapshot(second)]
     )
 
@@ -122,7 +115,6 @@ import Testing
     #expect(correction.after.map { $0.id } == [leftID, rightID])
     #expect(restored.projects[0].floors.map { $0.id } == correction.after.map { $0.id })
     #expect(correction.before[0].room.outer.vertices.map { $0.xMm }.max() == 4000)
-    #expect(correction.after.allSatisfy { $0.storeyID == storeyID })
     let archivedAgain = WorkspaceArchive(restored)
     #expect(archivedAgain.state.projects[0].geometryCorrections == [correction])
     #expect(correction.before[0].state.room == room)
@@ -140,8 +132,6 @@ import Testing
     #expect(restoredAfterUndo.projects[0].geometryCorrections == [correction])
     #expect(restoredAfterUndo.projects[0].undoneGeometryCorrectionIDs == [correction.id])
     #expect(restoredAfterUndo.projects[0].floors.map { $0.room } == [room])
-    #expect(restoredAfterUndo.projects[0].floors[0].storeyID == storeyID)
-    #expect(restoredAfterUndo.projects[0].storeys == [Storey(id: storeyID, name: "Parter", heightMm: 0)])
     #expect(restoredAfterUndo.projects[0].scans[0].sourceUsdz == source)
 }
 
@@ -247,29 +237,16 @@ import Testing
     let leftID = UUID(uuidString: "00000000-0000-0000-0000-000000000098")!
     let rightID = UUID(uuidString: "00000000-0000-0000-0000-000000000097")!
     let joinedID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
-    let groundStoreyID = UUID(uuidString: "00000000-0000-0000-0000-000000000004")!
-    let upperStoreyID = UUID(uuidString: "00000000-0000-0000-0000-000000000005")!
-    var project = Workspace.Project.State(id: projectID, name: "Projekt 1", floors: [
+    let project = Workspace.Project.State(id: projectID, name: "Projekt 1", floors: [
         Workspace.Floor.State(id: leftID, name: "Salon A", room: left),
         Workspace.Floor.State(id: rightID, name: "Salon B", room: right),
-    ], selectedFloorIDs: [leftID, rightID], storeys: [
-        Storey(id: groundStoreyID, name: "Parter", heightMm: 0),
-        Storey(id: upperStoreyID, name: "Piętro", heightMm: 2600),
-    ])
-    project.floors[0].storeyID = groundStoreyID
-    project.floors[1].storeyID = upperStoreyID
+    ], selectedFloorIDs: [leftID, rightID])
     let store = await TestStoreActor(initialState: Workspace.State(projects: [project], selectedProjectID: projectID)) {
         Workspace()
     }
-    await store.send(.joinSelectedButtonTapped) {
-        $0.projects[0].error = "Łączenie wymaga pokoi z tej samej kondygnacji."
-    }
-    await store.modify { $0.projects[0].floors[1].storeyID = groundStoreyID }
-    project.floors[1].storeyID = groundStoreyID
     let joined = try joinRooms(left, right)
     var joinedFloor = Workspace.Floor.State(id: joinedID, name: "Salon A", room: joined)
     joinedFloor.copyMaterial(from: project.floors[0])
-    joinedFloor.storeyID = groundStoreyID
     let correction = GeometryCorrection(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, operation: .join, before: project.floors.map(FloorSnapshot.init), after: [FloorSnapshot(joinedFloor)])
     await store.send(.joinSelectedButtonTapped) {
         $0.projects[0].floors = [snap(joinedFloor)]
