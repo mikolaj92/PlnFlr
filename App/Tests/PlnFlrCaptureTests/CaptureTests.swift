@@ -14,13 +14,8 @@ import Testing
     let structure = Data("room-plan-structure".utf8)
     let projectID = UUID(uuidString: "00000000-0000-0000-0000-000000000010")!
     let scanID = UUID(uuidString: "00000000-0000-0000-0000-000000000011")!
-    let scan = Workspace.Scan.State(
-        id: scanID,
-        label: "Skan źródłowy",
-        rooms: [],
-        roomPlanStructure: RoomPlanStructureSource(rooms: [structure], structure: structure),
-        sourceUsdz: sourceUsdz
-    )
+    let scan = Workspace.Scan.State(id: scanID, label: "Skan źródłowy", rooms: [],
+        roomPlanStructure: RoomPlanStructureSource(rooms: [structure], structure: structure), sourceUsdz: sourceUsdz)
     var state = Workspace.State(
         projects: [.init(id: projectID, name: "Dom", scans: [scan])],
         selectedProjectID: projectID
@@ -290,7 +285,7 @@ import Testing
         "name": "Dom",
         "scans": [],
         "floors": [],
-        "selectedFloorIDs": [],
+        "selectedFloorIDs": ["00000000-0000-0000-0000-000000000009"],
         "splitAtM": "1.500",
         "splitAxis": "x"
       }]
@@ -301,6 +296,9 @@ import Testing
 
     #expect(decoded.version == 1)
     #expect(decoded.state.projects[0].geometryCorrections.isEmpty)
+    #expect(decoded.state.projects[0].planningScope == nil)
+    #expect(decoded.state.projects[0].storeys.isEmpty)
+    #expect(decoded.state.projects[0].rooms.isEmpty)
 }
 
 @Test func versionOneArchiveWithoutImportedSourceLoadsUnchanged() throws {

@@ -7,6 +7,7 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
     public let id: UUID
     public let name: String
     public let storey: String?
+    public let roomID: UUID?
     public let room: Room
     public let thresholds: [Threshold]
     public let windows: [Opening]
@@ -23,6 +24,7 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
         id = state.id
         name = state.name
         storey = state.storey
+        roomID = state.roomID
         room = state.room
         thresholds = state.thresholds
         windows = state.windows
@@ -49,6 +51,7 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
             accessID: accessID
         )
         state.storey = storey
+        state.roomID = roomID
         state.material = material
         state.packSize = packSize
         state.groutMm = groutMm
@@ -104,6 +107,28 @@ public enum PlanningScope: Codable, Equatable, Hashable, Sendable {
     case room(UUID)
     case storey(String)
     case house
+}
+
+public struct Storey: Codable, Equatable, Sendable, Identifiable {
+    public let id: UUID
+    public var name: String
+    public var heightMm: Int
+
+    public init(id: UUID, name: String, heightMm: Int) {
+        self.id = id
+        self.name = name
+        self.heightMm = heightMm
+    }
+}
+
+public struct HouseRoom: Codable, Equatable, Sendable, Identifiable {
+    public let id: UUID
+    public var storeyID: UUID?
+
+    public init(id: UUID, storeyID: UUID? = nil) {
+        self.id = id
+        self.storeyID = storeyID
+    }
 }
 
 /// Sum of separate floor plans for one selection. Rooms are not unioned, so overlap is counted twice.
@@ -305,6 +330,7 @@ public struct Workspace {
             public var id: UUID { floorID }
             public var name: String
             public var storey: String?
+            public var roomID: UUID?
             public var plan: LayoutPlan?
             public var plankLengthM: String
             public var plankWidthM: String
@@ -323,9 +349,11 @@ public struct Workspace {
                 plankWidthM: String = "0.156",
                 plan: LayoutPlan? = nil,
                 error: String? = nil,
-                accessID: UUID? = nil
+                accessID: UUID? = nil,
+                roomID: UUID? = nil
             ) {
                 self.accessID = accessID ?? id
+                self.roomID = roomID
                 self.error = error
                 self.expansionMm = expansionMm
                 self.floorID = id
@@ -372,6 +400,8 @@ public struct Workspace {
             public var utilityError: String?
             public var furniture: [FurnitureItem]
             public var parts: [ModelPart]
+            public var storeys: [Storey]
+            public var rooms: [HouseRoom]
             public var id: UUID { projectID }
             public var name: String
             public var projectID: UUID
@@ -401,7 +431,9 @@ public struct Workspace {
                 walls: [WallSegment] = [],
                 utilities: [UtilityRoute] = [],
                 furniture: [FurnitureItem] = [],
-                parts: [ModelPart] = []
+                parts: [ModelPart] = [],
+                storeys: [Storey] = [],
+                rooms: [HouseRoom] = []
             ) {
                 self.error = error
                 self.floors = floors
@@ -415,6 +447,8 @@ public struct Workspace {
                 self.utilities = utilities
                 self.furniture = furniture
                 self.parts = parts
+                self.storeys = storeys
+                self.rooms = rooms
                 self.name = name
                 self.projectID = id
                 self.scans = scans
@@ -874,7 +908,8 @@ public struct Workspace {
                         expansionMm: original.expansionMm,
                         plankLengthM: original.plankLengthM,
                         plankWidthM: original.plankWidthM,
-                        accessID: original.accessID
+                        accessID: original.accessID,
+                        roomID: original.roomID
                     )
                     var second = Floor.State(
                         id: uuid(),
@@ -885,7 +920,8 @@ public struct Workspace {
                         expansionMm: original.expansionMm,
                         plankLengthM: original.plankLengthM,
                         plankWidthM: original.plankWidthM,
-                        accessID: original.accessID
+                        accessID: original.accessID,
+                        roomID: original.roomID
                     )
                     first.copyMaterial(from: original)
                     second.copyMaterial(from: original)
@@ -910,6 +946,11 @@ public struct Workspace {
                 let selectedIDs = state.projects[index].selectedFloorIDs
                 let selected = state.projects[index].floors.filter { selectedIDs.contains($0.floorID) }
                 guard selected.count == 2 else { return }
+                let joinedRoomIDs = Set([selected[0].roomID, selected[1].roomID].compactMap { $0 })
+                guard joinedRoomIDs.count <= 1 else {
+                    state.projects[index].error = "Nie można połączyć powierzchni z różnych pokoi. Łączenie zachowuje przypisania w obrębie jednego pokoju."
+                    return
+                }
                 do {
                     let joined = try joinRooms(selected[0].room, selected[1].room)
                     let inputs = selected.map(FloorSnapshot.init)
@@ -922,7 +963,8 @@ public struct Workspace {
                         expansionMm: selected[0].expansionMm,
                         plankLengthM: selected[0].plankLengthM,
                         plankWidthM: selected[0].plankWidthM,
-                        accessID: selected[0].accessID == selected[1].accessID ? selected[0].accessID : nil
+                        accessID: selected[0].accessID == selected[1].accessID ? selected[0].accessID : nil,
+                        roomID: joinedRoomIDs.first
                     )
                     item.copyMaterial(from: selected[0])
                     item.storey = selected[0].storey == selected[1].storey ? selected[0].storey : nil

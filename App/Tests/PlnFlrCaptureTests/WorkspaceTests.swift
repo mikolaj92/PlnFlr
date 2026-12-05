@@ -78,7 +78,7 @@ import Testing
     let source = Data("original-usdz".utf8)
     let scan = Workspace.Scan.State(id: UUID(uuidString: "00000000-0000-0000-0000-000000000097")!, label: "Skan", rooms: [], sourceUsdz: source)
     var state = Workspace.State(
-        projects: [.init(id: projectID, name: "Dom", scans: [scan], floors: [.init(id: originalID, name: "Salon", room: room)], selectedFloorIDs: [originalID])],
+        projects: [.init(id: projectID, name: "Dom", scans: [scan], floors: [.init(id: originalID, name: "Salon", room: room, roomID: originalID)], selectedFloorIDs: [originalID], rooms: [.init(id: originalID)])],
         selectedProjectID: projectID
     )
     state.hasLoaded = true
@@ -86,14 +86,11 @@ import Testing
         Workspace().environment(\.workspaceFiles, WorkspaceFiles(load: { try storage.load() }, save: { try storage.save($0) }))
     }
     let (left, right) = try splitRoom(room, axis: .x, atMm: 1500)
-    let first = Workspace.Floor.State(id: leftID, name: "Salon A", room: left!, accessID: originalID)
-    let second = Workspace.Floor.State(id: rightID, name: "Salon B", room: right!, accessID: originalID)
-    let expectedCorrection = GeometryCorrection(
-        id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!,
-        operation: .split(axis: .x, atMm: 1500),
-        before: [FloorSnapshot(Workspace.Floor.State(id: originalID, name: "Salon", room: room))],
-        after: [FloorSnapshot(first), FloorSnapshot(second)]
-    )
+    let first = Workspace.Floor.State(id: leftID, name: "Salon A", room: left!, accessID: originalID, roomID: originalID)
+    let second = Workspace.Floor.State(id: rightID, name: "Salon B", room: right!, accessID: originalID, roomID: originalID)
+    let expectedCorrection = GeometryCorrection(id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!, operation: .split(axis: .x, atMm: 1500),
+        before: [FloorSnapshot(Workspace.Floor.State(id: originalID, name: "Salon", room: room, roomID: originalID))],
+        after: [FloorSnapshot(first), FloorSnapshot(second)])
 
     await store.send(.splitSelectedButtonTapped) {
         $0.projects[0].floors = [
@@ -114,6 +111,7 @@ import Testing
     #expect(correction.before[0].room == room)
     #expect(correction.after.map { $0.id } == [leftID, rightID])
     #expect(restored.projects[0].floors.map { $0.id } == correction.after.map { $0.id })
+    #expect(restored.projects[0].floors.allSatisfy { $0.roomID == originalID })
     #expect(correction.before[0].room.outer.vertices.map { $0.xMm }.max() == 4000)
     let archivedAgain = WorkspaceArchive(restored)
     #expect(archivedAgain.state.projects[0].geometryCorrections == [correction])
@@ -132,6 +130,7 @@ import Testing
     #expect(restoredAfterUndo.projects[0].geometryCorrections == [correction])
     #expect(restoredAfterUndo.projects[0].undoneGeometryCorrectionIDs == [correction.id])
     #expect(restoredAfterUndo.projects[0].floors.map { $0.room } == [room])
+    #expect(restoredAfterUndo.projects[0].floors.map { $0.roomID } == [originalID])
     #expect(restoredAfterUndo.projects[0].scans[0].sourceUsdz == source)
 }
 
@@ -237,15 +236,16 @@ import Testing
     let leftID = UUID(uuidString: "00000000-0000-0000-0000-000000000098")!
     let rightID = UUID(uuidString: "00000000-0000-0000-0000-000000000097")!
     let joinedID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+    let roomID = UUID(uuidString: "00000000-0000-0000-0000-000000000050")!
     let project = Workspace.Project.State(id: projectID, name: "Projekt 1", floors: [
-        Workspace.Floor.State(id: leftID, name: "Salon A", room: left),
-        Workspace.Floor.State(id: rightID, name: "Salon B", room: right),
-    ], selectedFloorIDs: [leftID, rightID])
+        Workspace.Floor.State(id: leftID, name: "Salon A", room: left, roomID: roomID),
+        Workspace.Floor.State(id: rightID, name: "Salon B", room: right, roomID: roomID),
+    ], selectedFloorIDs: [leftID, rightID], rooms: [HouseRoom(id: roomID)])
     let store = await TestStoreActor(initialState: Workspace.State(projects: [project], selectedProjectID: projectID)) {
         Workspace()
     }
     let joined = try joinRooms(left, right)
-    var joinedFloor = Workspace.Floor.State(id: joinedID, name: "Salon A", room: joined)
+    var joinedFloor = Workspace.Floor.State(id: joinedID, name: "Salon A", room: joined, roomID: roomID)
     joinedFloor.copyMaterial(from: project.floors[0])
     let correction = GeometryCorrection(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, operation: .join, before: project.floors.map(FloorSnapshot.init), after: [FloorSnapshot(joinedFloor)])
     await store.send(.joinSelectedButtonTapped) {
