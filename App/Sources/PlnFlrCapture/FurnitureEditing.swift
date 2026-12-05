@@ -54,14 +54,11 @@ public struct FurnitureDraft: Equatable, Sendable {
         self.provenance = provenance
     }
 
-    public func validatedItem(roomIDs: Set<UUID>) throws -> FurnitureItem {
+    public func validatedItem() throws -> FurnitureItem {
         let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !label.isEmpty else { throw ValidationError(message: "Podaj nazwę mebla.") }
         guard size.xMm > 0, size.yMm > 0, size.zMm > 0 else {
             throw ValidationError(message: "Wymiary mebla muszą być dodatnimi liczbami całkowitymi w milimetrach.")
-        }
-        if let roomID, !roomIDs.contains(roomID) {
-            throw ValidationError(message: "Pokój przypisania nie istnieje na mapie projektu.")
         }
         return FurnitureItem(id: itemID, name: label, size: size, origin: origin, state: state,
                              roomID: roomID, rotationDegrees: FurnitureRotation.normalized(rotationDegrees),

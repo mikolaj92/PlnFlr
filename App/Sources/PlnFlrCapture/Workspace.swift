@@ -483,7 +483,7 @@ public struct Workspace {
                     }
                 case .saveFurniture(let draft):
                     do {
-                        let item = try draft.validatedItem(roomIDs: Set(state.floors.map(\.id)))
+                        let item = try draft.validatedItem()
                         guard !state.furniture.contains(where: { $0.id == item.id }) else {
                             throw FurnitureEditingError.duplicateItemID
                         }

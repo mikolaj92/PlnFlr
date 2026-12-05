@@ -125,7 +125,7 @@ public struct FurnitureItem: Codable, Equatable, Sendable, Identifiable {
         name = try values.decode(String.self, forKey: .name)
         size = try values.decode(ScenePoint.self, forKey: .size)
         origin = try values.decode(ScenePoint.self, forKey: .origin)
-        rotationDegrees = try values.decodeIfPresent(Int.self, forKey: .rotationDegrees) ?? 0
+        rotationDegrees = FurnitureRotation.normalized(try values.decodeIfPresent(Int.self, forKey: .rotationDegrees) ?? 0)
         roomID = try values.decodeIfPresent(UUID.self, forKey: .roomID)
         state = try values.decode(RecordState.self, forKey: .state)
         hidden = try values.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
