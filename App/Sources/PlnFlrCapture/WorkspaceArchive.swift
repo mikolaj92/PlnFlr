@@ -252,7 +252,6 @@ public struct WorkspaceStorage: Sendable {
             let existing = try JSONDecoder().decode(WorkspaceArchive.self, from: Data(contentsOf: url))
             guard existing.version == 1 else { throw ArchiveError.unsupportedVersion }
         }
-        guard archive.version == 1 else { throw ArchiveError.unsupportedVersion }
         try Self.validate(archive)
         let data = try JSONEncoder().encode(archive)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
