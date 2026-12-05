@@ -40,8 +40,6 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
         var utilities: [UtilityRoute]
         var furniture: [FurnitureItem]
         var parts: [ModelPart]
-        var storeys: [Storey]
-        var rooms: [HouseRoom]
 
         init(_ state: Workspace.Project.State) {
             id = state.id
@@ -62,12 +60,10 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
             utilities = state.utilities
             furniture = state.furniture
             parts = state.parts
-            storeys = state.storeys
-            rooms = state.rooms
         }
 
         private enum CodingKeys: String, CodingKey {
-            case id, name, scans, floors, selectedFloorIDs, planningScope, splitAtM, splitAxis, geometryCorrections, undoneGeometryCorrectionIDs, scanPlacements, undoneScanPlacementIDs, floorVariants, undoneFloorVariantIDs, walls, utilities, furniture, parts, storeys, rooms
+            case id, name, scans, floors, selectedFloorIDs, planningScope, splitAtM, splitAxis, geometryCorrections, undoneGeometryCorrectionIDs, scanPlacements, undoneScanPlacementIDs, floorVariants, undoneFloorVariantIDs, walls, utilities, furniture, parts
         }
 
         public init(from decoder: Decoder) throws {
@@ -90,8 +86,6 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
             utilities = try container.decodeIfPresent([UtilityRoute].self, forKey: .utilities) ?? []
             furniture = try container.decodeIfPresent([FurnitureItem].self, forKey: .furniture) ?? []
             parts = try container.decodeIfPresent([ModelPart].self, forKey: .parts) ?? []
-            storeys = try container.decodeIfPresent([Storey].self, forKey: .storeys) ?? []
-            rooms = try container.decodeIfPresent([HouseRoom].self, forKey: .rooms) ?? []
         }
 
         var state: Workspace.Project.State {
@@ -101,8 +95,7 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
                   undoneGeometryCorrectionIDs: undoneGeometryCorrectionIDs,
                   scanPlacements: scanPlacements, undoneScanPlacementIDs: undoneScanPlacementIDs,
                   floorVariants: floorVariants, undoneFloorVariantIDs: undoneFloorVariantIDs,
-                  walls: walls, utilities: utilities, furniture: furniture, parts: parts,
-                  storeys: storeys, rooms: rooms)
+                  walls: walls, utilities: utilities, furniture: furniture, parts: parts)
             state.planningScope = planningScope
             return state
         }
@@ -151,7 +144,6 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
         var id: UUID
         var name: String
         var storey: String?
-        var roomID: UUID?
         var room: Room
         var thresholds: [Threshold]
         var windows: [Opening]
@@ -168,7 +160,6 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
             id = state.id
             name = state.name
             storey = state.storey
-            roomID = state.roomID
             room = state.room
             thresholds = state.thresholds
             windows = state.windows
@@ -182,7 +173,6 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
             var state = Workspace.Floor.State(id: id, name: name, room: room, thresholds: thresholds, windows: windows,
                   expansionMm: expansionMm, plankLengthM: plankLengthM, plankWidthM: plankWidthM, accessID: accessID)
             state.storey = storey
-            state.roomID = roomID
             state.material = material
             state.packSize = packSize
             state.groutMm = groutMm
@@ -206,36 +196,9 @@ public struct WorkspaceStorage: Sendable {
             return WorkspaceArchive(Workspace.State())
         }
         let archive = try JSONDecoder().decode(WorkspaceArchive.self, from: Data(contentsOf: url))
-        try validate(archive)
-        return archive
-    }
-
-    public func save(_ archive: WorkspaceArchive) throws {
-        if FileManager.default.fileExists(atPath: url.path) || archive.version == 1 {
-            try validate(archive)
-        }
-        let data = try JSONEncoder().encode(archive)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: url, options: .atomic)
-    }
-
-    private func validate(_ archive: WorkspaceArchive) throws {
         guard archive.version == 1 else { throw ArchiveError.unsupportedVersion }
         for project in archive.projects {
-            guard Set(project.floors.map(\.id)).count == project.floors.count,
-                  Set(project.storeys.map(\.id)).count == project.storeys.count,
-                  Set(project.rooms.map(\.id)).count == project.rooms.count else { throw MaterialInputError.invalid }
-            for storey in project.storeys where storey.heightMm < 0 { throw MaterialInputError.invalid }
-            let storeyIDs = Set(project.storeys.map(\.id))
-            for room in project.rooms {
-                if let storeyID = room.storeyID, !storeyIDs.contains(storeyID) { throw MaterialInputError.invalid }
-            }
-            let roomIDs = Set(project.rooms.map(\.id))
-            let history = project.geometryCorrections.flatMap { $0.before + $0.after } +
-                project.floorVariants.flatMap { ($0.before ?? []) + ($0.inputs ?? []) }
-            guard (project.floors.compactMap(\.roomID) + history.compactMap(\.roomID)).allSatisfy({ roomIDs.contains($0) }) else {
-                throw MaterialInputError.invalid
-            }
+            guard Set(project.floors.map(\.id)).count == project.floors.count else { throw MaterialInputError.invalid }
             let active = project.floorVariants.filter { $0.before != nil && !project.undoneFloorVariantIDs.contains($0.id) }
             guard active.count <= 1 else { throw MaterialInputError.invalid }
             for variant in project.floorVariants where variant.before != nil {
@@ -257,6 +220,13 @@ public struct WorkspaceStorage: Sendable {
                 try validateRoom(outer: floor.room.outer.vertices, holes: floor.room.holes.map(\.vertices))
             }
         }
+        return archive
+    }
+
+    public func save(_ archive: WorkspaceArchive) throws {
+        let data = try JSONEncoder().encode(archive)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
     }
 }
 
