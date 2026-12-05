@@ -39,6 +39,8 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
         var walls: [WallSegment]
         var utilities: [UtilityRoute]
         var furniture: [FurnitureItem]
+        var furnitureEdits: [FurnitureEdit]
+        var undoneFurnitureEditIDs: [UUID]
         var parts: [ModelPart]
 
         init(_ state: Workspace.Project.State) {
@@ -59,11 +61,13 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
             walls = state.walls
             utilities = state.utilities
             furniture = state.furniture
+            furnitureEdits = state.furnitureEdits
+            undoneFurnitureEditIDs = state.undoneFurnitureEditIDs
             parts = state.parts
         }
 
         private enum CodingKeys: String, CodingKey {
-            case id, name, scans, floors, selectedFloorIDs, planningScope, splitAtM, splitAxis, geometryCorrections, undoneGeometryCorrectionIDs, scanPlacements, undoneScanPlacementIDs, floorVariants, undoneFloorVariantIDs, walls, utilities, furniture, parts
+            case id, name, scans, floors, selectedFloorIDs, planningScope, splitAtM, splitAxis, geometryCorrections, undoneGeometryCorrectionIDs, scanPlacements, undoneScanPlacementIDs, floorVariants, undoneFloorVariantIDs, walls, utilities, furniture, furnitureEdits, undoneFurnitureEditIDs, parts
         }
 
         public init(from decoder: Decoder) throws {
@@ -85,6 +89,8 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
             walls = try container.decodeIfPresent([WallSegment].self, forKey: .walls) ?? []
             utilities = try container.decodeIfPresent([UtilityRoute].self, forKey: .utilities) ?? []
             furniture = try container.decodeIfPresent([FurnitureItem].self, forKey: .furniture) ?? []
+            furnitureEdits = try container.decodeIfPresent([FurnitureEdit].self, forKey: .furnitureEdits) ?? []
+            undoneFurnitureEditIDs = try container.decodeIfPresent([UUID].self, forKey: .undoneFurnitureEditIDs) ?? []
             parts = try container.decodeIfPresent([ModelPart].self, forKey: .parts) ?? []
         }
 
@@ -95,7 +101,8 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
                   undoneGeometryCorrectionIDs: undoneGeometryCorrectionIDs,
                   scanPlacements: scanPlacements, undoneScanPlacementIDs: undoneScanPlacementIDs,
                   floorVariants: floorVariants, undoneFloorVariantIDs: undoneFloorVariantIDs,
-                  walls: walls, utilities: utilities, furniture: furniture, parts: parts)
+                  walls: walls, utilities: utilities, furniture: furniture, furnitureEdits: furnitureEdits,
+                  undoneFurnitureEditIDs: undoneFurnitureEditIDs, parts: parts)
             state.planningScope = planningScope
             return state
         }
@@ -197,6 +204,11 @@ public struct WorkspaceStorage: Sendable {
         }
         let archive = try JSONDecoder().decode(WorkspaceArchive.self, from: Data(contentsOf: url))
         guard archive.version == 1 else { throw ArchiveError.unsupportedVersion }
+        try Self.validate(archive)
+        return archive
+    }
+
+    static func validate(_ archive: WorkspaceArchive) throws {
         for project in archive.projects {
             guard Set(project.floors.map(\.id)).count == project.floors.count else { throw MaterialInputError.invalid }
             let active = project.floorVariants.filter { $0.before != nil && !project.undoneFloorVariantIDs.contains($0.id) }
@@ -219,11 +231,28 @@ public struct WorkspaceStorage: Sendable {
             for floor in project.floors {
                 try validateRoom(outer: floor.room.outer.vertices, holes: floor.room.holes.map(\.vertices))
             }
+            guard Set(project.furniture.map(\.id)).count == project.furniture.count else { throw MaterialInputError.invalid }
+            let furnitureIDs = Set(project.furniture.map(\.id))
+            for edit in project.furnitureEdits {
+                guard furnitureIDs.contains(edit.itemID),
+                      edit.before.id == edit.itemID,
+                      edit.after.id == edit.itemID,
+                      edit.before.rotationDegrees == FurnitureRotation.normalized(edit.before.rotationDegrees),
+                      edit.after.rotationDegrees == FurnitureRotation.normalized(edit.after.rotationDegrees),
+                      edit.before != edit.after else { throw MaterialInputError.invalid }
+            }
+            guard Set(project.undoneFurnitureEditIDs).isSubset(of: Set(project.furnitureEdits.map(\.id))) else {
+                throw MaterialInputError.invalid
+            }
         }
-        return archive
     }
 
     public func save(_ archive: WorkspaceArchive) throws {
+        if FileManager.default.fileExists(atPath: url.path) {
+            let existing = try JSONDecoder().decode(WorkspaceArchive.self, from: Data(contentsOf: url))
+            guard existing.version == 1 else { throw ArchiveError.unsupportedVersion }
+        }
+        try Self.validate(archive)
         let data = try JSONEncoder().encode(archive)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)

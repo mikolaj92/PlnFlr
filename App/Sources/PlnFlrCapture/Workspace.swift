@@ -371,6 +371,8 @@ public struct Workspace {
             public var utilities: [UtilityRoute]
             public var utilityError: String?
             public var furniture: [FurnitureItem]
+            public var furnitureEdits: [FurnitureEdit]
+            public var undoneFurnitureEditIDs: [UUID]
             public var parts: [ModelPart]
             public var id: UUID { projectID }
             public var name: String
@@ -401,6 +403,8 @@ public struct Workspace {
                 walls: [WallSegment] = [],
                 utilities: [UtilityRoute] = [],
                 furniture: [FurnitureItem] = [],
+                furnitureEdits: [FurnitureEdit] = [],
+                undoneFurnitureEditIDs: [UUID] = [],
                 parts: [ModelPart] = []
             ) {
                 self.error = error
@@ -414,6 +418,8 @@ public struct Workspace {
                 self.walls = walls
                 self.utilities = utilities
                 self.furniture = furniture
+                self.furnitureEdits = furnitureEdits
+                self.undoneFurnitureEditIDs = undoneFurnitureEditIDs
                 self.parts = parts
                 self.name = name
                 self.projectID = id
@@ -433,6 +439,10 @@ public struct Workspace {
             case extractPart(UUID, String, [String])
             case detachPart(UUID)
             case saveUtility(UtilityRouteDraft)
+            case saveFurniture(FurnitureDraft)
+            case moveFurniture(UUID, ScenePoint)
+            case hideFurniture(UUID)
+            case undoLastFurnitureEditButtonTapped
             case undoLastPartButtonTapped
         }
 
@@ -471,6 +481,44 @@ public struct Workspace {
                     } catch {
                         state.utilityError = error.localizedDescription
                     }
+                case .saveFurniture(let draft):
+                    do {
+                        let item = try draft.validatedItem()
+                        guard !state.furniture.contains(where: { $0.id == item.id }) else {
+                            throw FurnitureEditingError.duplicateItemID
+                        }
+                        state.furniture.append(item)
+                        state.error = nil
+                    } catch {
+                        state.error = error.localizedDescription
+                    }
+                case .moveFurniture(let itemID, let origin):
+                    guard let index = state.furniture.firstIndex(where: { $0.id == itemID }),
+                          state.furniture[index].origin != origin else { return }
+                    let before = state.furniture[index]
+                    var after = before
+                    after.origin = origin
+                    state.furniture[index] = after
+                    state.furnitureEdits.append(FurnitureEdit(id: uuid(), itemID: itemID, before: before, after: after))
+                    state.error = nil
+                case .hideFurniture(let itemID):
+                    guard let index = state.furniture.firstIndex(where: { $0.id == itemID }),
+                          !state.furniture[index].hidden else { return }
+                    let before = state.furniture[index]
+                    var after = before
+                    after.hidden = true
+                    state.furniture[index] = after
+                    state.furnitureEdits.append(FurnitureEdit(id: uuid(), itemID: itemID, before: before, after: after))
+                    state.error = nil
+                case .undoLastFurnitureEditButtonTapped:
+                    guard let edit = state.furnitureEdits.last(where: {
+                        !state.undoneFurnitureEditIDs.contains($0.id)
+                    }),
+                          let index = state.furniture.firstIndex(where: { $0.id == edit.itemID }),
+                          state.furniture[index] == edit.after else { return }
+                    state.furniture[index] = edit.before
+                    state.undoneFurnitureEditIDs.append(edit.id)
+                    state.error = nil
                 case .extractPart(let scanID, let name, let paths):
                     do {
                         guard let scan = state.scans.first(where: { $0.id == scanID }) else {

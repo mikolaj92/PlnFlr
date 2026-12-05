@@ -97,17 +97,39 @@ public struct FurnitureItem: Codable, Equatable, Sendable, Identifiable {
     public var name: String
     public var size: ScenePoint
     public var origin: ScenePoint
+    public var rotationDegrees: Int
+    public var roomID: UUID?
     public var state: RecordState
     public var hidden: Bool
     public var provenance: String?
-    public init(id: UUID, name: String, size: ScenePoint, origin: ScenePoint, state: RecordState, hidden: Bool = false, provenance: String? = nil) {
+    public init(id: UUID, name: String, size: ScenePoint, origin: ScenePoint, state: RecordState,
+                roomID: UUID? = nil, rotationDegrees: Int = 0, hidden: Bool = false, provenance: String? = nil) {
         self.id = id
         self.name = name
         self.size = size
         self.origin = origin
+        self.rotationDegrees = rotationDegrees
+        self.roomID = roomID
         self.state = state
         self.hidden = hidden
         self.provenance = provenance
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, size, origin, rotationDegrees, roomID, state, hidden, provenance
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        size = try values.decode(ScenePoint.self, forKey: .size)
+        origin = try values.decode(ScenePoint.self, forKey: .origin)
+        rotationDegrees = FurnitureRotation.normalized(try values.decodeIfPresent(Int.self, forKey: .rotationDegrees) ?? 0)
+        roomID = try values.decodeIfPresent(UUID.self, forKey: .roomID)
+        state = try values.decode(RecordState.self, forKey: .state)
+        hidden = try values.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
+        provenance = try values.decodeIfPresent(String.self, forKey: .provenance)
     }
 }
 
@@ -494,6 +516,7 @@ public enum HouseScene {
             let node = SCNNode(geometry: SCNBox(width: Double(item.size.xMm) / 1000, height: Double(item.size.zMm) / 1000, length: Double(item.size.yMm) / 1000, chamferRadius: 0))
             node.name = "furniture.\(item.id.uuidString)"
             node.position = SCNVector3(Double(item.origin.xMm) / 1000, Double(item.origin.zMm) / 1000, Double(item.origin.yMm) / 1000)
+            node.eulerAngles = SCNVector3(0, Double(item.rotationDegrees % 360) * .pi / 180, 0)
             scene.rootNode.addChildNode(node)
         }
     }
