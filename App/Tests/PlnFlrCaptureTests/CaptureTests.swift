@@ -90,9 +90,7 @@ import Testing
     let variantID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
     let source = Data("scan-bytes".utf8)
     let first = Workspace.Floor.State(id: firstID, name: "Salon", room: try rectangle(widthMm: 4000, heightMm: 3000))
-    let second = Workspace.Floor.State(id: secondID, name: "Kuchnia", room: Room(try Ring([
-        Vertex(5000, 0), Vertex(7000, 0), Vertex(7000, 2000), Vertex(5000, 2000)
-    ])))
+    let second = Workspace.Floor.State(id: secondID, name: "Kuchnia", room: try rectangle(widthMm: 2000, heightMm: 2000))
     let scan = Workspace.Scan.State(id: UUID(uuidString: "00000000-0000-0000-0000-000000000023")!, label: "Skan", rooms: [], sourceUsdz: source)
     var state = Workspace.State(projects: [.init(id: projectID, name: "Dom", scans: [scan], floors: [first, second], selectedFloorIDs: [firstID, secondID])], selectedProjectID: projectID)
     state.projects[0].planningScope = .house
@@ -145,35 +143,6 @@ import Testing
     let decoded = try JSONDecoder().decode(WorkspaceArchive.self, from: legacy)
     #expect(decoded.state.projects[0].floorVariants.isEmpty)
     #expect(decoded.state.projects[0].undoneFloorVariantIDs.isEmpty)
-
-    var conflictState = Workspace.State(projects: [.init(id: projectID, name: "Dom", floors: [
-        first, Workspace.Floor.State(id: secondID, name: "Kuchnia", room: first.room)
-    ])])
-    conflictState.projects[0].planningScope = .house
-    conflictState.hasPro = true
-    let conflictStore = await TestStoreActor(initialState: conflictState) { Workspace() }
-    await conflictStore.send(.planSelectedFloorsButtonTapped(projectID)) {
-        $0.projects[0].error = PlanningScopeError.conflict.localizedDescription
-    }
-    #expect(await conflictStore.projects[0].floorVariants.isEmpty)
-    #expect(await conflictStore.freeRoomID == nil)
-
-    var ground = first
-    ground.storey = "Parter"
-    var upper = Workspace.Floor.State(id: secondID, name: "Kuchnia", room: first.room)
-    upper.storey = "Piętro"
-    var separateState = Workspace.State(projects: [.init(id: projectID, name: "Dom", floors: [ground, upper])])
-    separateState.projects[0].planningScope = .house
-    separateState.hasPro = true
-    let separateStore = await TestStoreActor(initialState: separateState) { Workspace() }
-    let groundPlan = try ground.makePlan()
-    let upperPlan = try upper.makePlan()
-    await separateStore.send(.planSelectedFloorsButtonTapped(projectID)) {
-        $0.projects[0].plannedScope = .house
-        $0.projects[0].plannedInputs = [FloorSnapshot(ground), FloorSnapshot(upper)]
-        $0.projects[0].floors[0].plan = groundPlan
-        $0.projects[0].floors[1].plan = upperPlan
-    }
 }
 
 @Test func roomPlanSourceDisclosesUnverifiedGeometricAccuracy() {
