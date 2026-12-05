@@ -197,6 +197,11 @@ public struct WorkspaceStorage: Sendable {
         }
         let archive = try JSONDecoder().decode(WorkspaceArchive.self, from: Data(contentsOf: url))
         guard archive.version == 1 else { throw ArchiveError.unsupportedVersion }
+        try Self.validate(archive)
+        return archive
+    }
+
+    static func validate(_ archive: WorkspaceArchive) throws {
         for project in archive.projects {
             guard Set(project.floors.map(\.id)).count == project.floors.count else { throw MaterialInputError.invalid }
             let active = project.floorVariants.filter { $0.before != nil && !project.undoneFloorVariantIDs.contains($0.id) }
@@ -220,10 +225,14 @@ public struct WorkspaceStorage: Sendable {
                 try validateRoom(outer: floor.room.outer.vertices, holes: floor.room.holes.map(\.vertices))
             }
         }
-        return archive
     }
 
     public func save(_ archive: WorkspaceArchive) throws {
+        try Self.validate(archive)
+        if FileManager.default.fileExists(atPath: url.path) {
+            let existing = try JSONDecoder().decode(WorkspaceArchive.self, from: Data(contentsOf: url))
+            guard existing.version == 1, archive.version == 1 else { throw ArchiveError.unsupportedVersion }
+        }
         let data = try JSONEncoder().encode(archive)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
