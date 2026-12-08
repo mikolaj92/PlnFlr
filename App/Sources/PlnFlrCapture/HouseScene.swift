@@ -93,6 +93,9 @@ public struct UtilityRoute: Codable, Equatable, Sendable, Identifiable {
 }
 
 public struct FurnitureItem: Codable, Equatable, Sendable, Identifiable {
+    public static func normalizedRotation(_ degrees: Int) -> Int { ((degrees % 360) + 360) % 360 }
+    public static func isNormalizedRotation(_ degrees: Int) -> Bool { (0..<360).contains(degrees) }
+
     public var id: UUID
     public var name: String
     public var size: ScenePoint
@@ -100,7 +103,9 @@ public struct FurnitureItem: Codable, Equatable, Sendable, Identifiable {
     public var state: RecordState
     public var hidden: Bool
     public var provenance: String?
-    public init(id: UUID, name: String, size: ScenePoint, origin: ScenePoint, state: RecordState, hidden: Bool = false, provenance: String? = nil) {
+    public var roomID: UUID?
+    public var rotationDegrees: Int
+    public init(id: UUID, name: String, size: ScenePoint, origin: ScenePoint, state: RecordState, hidden: Bool = false, provenance: String? = nil, roomID: UUID? = nil, rotationDegrees: Int = 0) {
         self.id = id
         self.name = name
         self.size = size
@@ -108,6 +113,25 @@ public struct FurnitureItem: Codable, Equatable, Sendable, Identifiable {
         self.state = state
         self.hidden = hidden
         self.provenance = provenance
+        self.roomID = roomID
+        self.rotationDegrees = rotationDegrees
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, size, origin, state, hidden, provenance, roomID, rotationDegrees
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        size = try values.decode(ScenePoint.self, forKey: .size)
+        origin = try values.decode(ScenePoint.self, forKey: .origin)
+        state = try values.decode(RecordState.self, forKey: .state)
+        hidden = try values.decode(Bool.self, forKey: .hidden)
+        provenance = try values.decodeIfPresent(String.self, forKey: .provenance)
+        roomID = try values.decodeIfPresent(UUID.self, forKey: .roomID)
+        rotationDegrees = try values.decodeIfPresent(Int.self, forKey: .rotationDegrees) ?? 0
     }
 }
 
@@ -494,6 +518,7 @@ public enum HouseScene {
             let node = SCNNode(geometry: SCNBox(width: Double(item.size.xMm) / 1000, height: Double(item.size.zMm) / 1000, length: Double(item.size.yMm) / 1000, chamferRadius: 0))
             node.name = "furniture.\(item.id.uuidString)"
             node.position = SCNVector3(Double(item.origin.xMm) / 1000, Double(item.origin.zMm) / 1000, Double(item.origin.yMm) / 1000)
+            node.eulerAngles = SCNVector3(0, Double(item.rotationDegrees % 360) * .pi / 180, 0)
             scene.rootNode.addChildNode(node)
         }
     }

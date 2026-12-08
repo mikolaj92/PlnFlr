@@ -167,6 +167,28 @@ public struct ScanPlacement: Codable, Equatable, Sendable, Identifiable {
     }
 }
 
+public struct FurnitureEdit: Codable, Equatable, Sendable, Identifiable {
+    public enum Operation: String, Codable, Equatable, Sendable {
+        case add
+        case move
+        case hide
+    }
+
+    public let id: UUID
+    public let itemID: UUID
+    public let operation: Operation
+    public let before: FurnitureItem?
+    public let after: FurnitureItem
+
+    public init(id: UUID, itemID: UUID, operation: Operation, before: FurnitureItem?, after: FurnitureItem) {
+        self.id = id
+        self.itemID = itemID
+        self.operation = operation
+        self.before = before
+        self.after = after
+    }
+}
+
 public struct ModelPart: Codable, Equatable, Sendable, Identifiable {
     public var id: UUID
     public var name: String
@@ -371,6 +393,8 @@ public struct Workspace {
             public var utilities: [UtilityRoute]
             public var utilityError: String?
             public var furniture: [FurnitureItem]
+            public var furnitureEdits: [FurnitureEdit]
+            public var undoneFurnitureEditIDs: [UUID]
             public var parts: [ModelPart]
             public var id: UUID { projectID }
             public var name: String
@@ -401,6 +425,8 @@ public struct Workspace {
                 walls: [WallSegment] = [],
                 utilities: [UtilityRoute] = [],
                 furniture: [FurnitureItem] = [],
+                furnitureEdits: [FurnitureEdit] = [],
+                undoneFurnitureEditIDs: [UUID] = [],
                 parts: [ModelPart] = []
             ) {
                 self.error = error
@@ -414,6 +440,8 @@ public struct Workspace {
                 self.walls = walls
                 self.utilities = utilities
                 self.furniture = furniture
+                self.furnitureEdits = furnitureEdits
+                self.undoneFurnitureEditIDs = undoneFurnitureEditIDs
                 self.parts = parts
                 self.name = name
                 self.projectID = id
@@ -434,6 +462,10 @@ public struct Workspace {
             case detachPart(UUID)
             case saveUtility(UtilityRouteDraft)
             case undoLastPartButtonTapped
+            case addFurniture(FurnitureItem)
+            case moveFurniture(UUID, ScenePoint)
+            case hideFurniture(UUID)
+            case undoLastFurnitureButtonTapped
         }
 
         @FeatureEnvironment(\.uuid) var uuid
@@ -488,6 +520,51 @@ public struct Workspace {
                     state.detachPart(id)
                 case .undoLastPartButtonTapped:
                     if let id = state.parts.last?.id { state.detachPart(id) }
+                case .addFurniture(let item):
+                    guard item.size.xMm > 0, item.size.yMm > 0, item.size.zMm > 0 else {
+                        state.error = "Wymiary mebla muszą być dodatnimi liczbami całkowitymi w milimetrach."
+                        return
+                    }
+                    guard !state.furniture.contains(where: { $0.id == item.id }) else {
+                        state.error = "Mebel o tym identyfikatorze już istnieje."
+                        return
+                    }
+                    var added = item
+                    added.rotationDegrees = FurnitureItem.normalizedRotation(item.rotationDegrees)
+                    state.furnitureEdits.append(FurnitureEdit(id: uuid(), itemID: added.id, operation: .add, before: nil, after: added))
+                    state.furniture.append(added)
+                    state.error = nil
+                case .moveFurniture(let itemID, let origin):
+                    guard let index = state.furniture.firstIndex(where: { $0.id == itemID }),
+                          state.furniture[index].origin != origin else { return }
+                    var moved = state.furniture[index]
+                    moved.origin = origin
+                    state.furnitureEdits.append(FurnitureEdit(id: uuid(), itemID: itemID, operation: .move, before: state.furniture[index], after: moved))
+                    state.furniture[index] = moved
+                    state.error = nil
+                case .hideFurniture(let itemID):
+                    guard let index = state.furniture.firstIndex(where: { $0.id == itemID }),
+                          !state.furniture[index].hidden else { return }
+                    var hiddenItem = state.furniture[index]
+                    hiddenItem.hidden = true
+                    state.furnitureEdits.append(FurnitureEdit(id: uuid(), itemID: itemID, operation: .hide, before: state.furniture[index], after: hiddenItem))
+                    state.furniture[index] = hiddenItem
+                    state.error = nil
+                case .undoLastFurnitureButtonTapped:
+                    guard let edit = state.furnitureEdits.last(where: {
+                        !state.undoneFurnitureEditIDs.contains($0.id)
+                    }),
+                          let index = state.furniture.firstIndex(where: { $0.id == edit.itemID }),
+                          state.furniture[index] == edit.after else { return }
+                    if let before = edit.before {
+                        var restored = before
+                        restored.rotationDegrees = FurnitureItem.normalizedRotation(before.rotationDegrees)
+                        state.furniture[index] = restored
+                    } else {
+                        state.furniture.remove(at: index)
+                    }
+                    state.undoneFurnitureEditIDs.append(edit.id)
+                    state.error = nil
                 case .scans:
                     break
                 case .undoLastScanPlacementButtonTapped:
