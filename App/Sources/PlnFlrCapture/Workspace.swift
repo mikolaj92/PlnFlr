@@ -371,6 +371,8 @@ public struct Workspace {
             public var utilities: [UtilityRoute]
             public var utilityError: String?
             public var furniture: [FurnitureItem]
+            public var furnitureEdits: [FurnitureEdit]
+            public var undoneFurnitureEditIDs: [UUID]
             public var parts: [ModelPart]
             public var id: UUID { projectID }
             public var name: String
@@ -401,6 +403,8 @@ public struct Workspace {
                 walls: [WallSegment] = [],
                 utilities: [UtilityRoute] = [],
                 furniture: [FurnitureItem] = [],
+                furnitureEdits: [FurnitureEdit] = [],
+                undoneFurnitureEditIDs: [UUID] = [],
                 parts: [ModelPart] = []
             ) {
                 self.error = error
@@ -414,6 +418,8 @@ public struct Workspace {
                 self.walls = walls
                 self.utilities = utilities
                 self.furniture = furniture
+                self.furnitureEdits = furnitureEdits
+                self.undoneFurnitureEditIDs = undoneFurnitureEditIDs
                 self.parts = parts
                 self.name = name
                 self.projectID = id
@@ -434,6 +440,10 @@ public struct Workspace {
             case detachPart(UUID)
             case saveUtility(UtilityRouteDraft)
             case undoLastPartButtonTapped
+            case addFurniture(FurnitureItem)
+            case moveFurniture(UUID, ScenePoint)
+            case setFurnitureHidden(UUID, Bool)
+            case undoLastFurnitureEditButtonTapped
         }
 
         @FeatureEnvironment(\.uuid) var uuid
@@ -488,6 +498,14 @@ public struct Workspace {
                     state.detachPart(id)
                 case .undoLastPartButtonTapped:
                     if let id = state.parts.last?.id { state.detachPart(id) }
+                case .addFurniture(let item):
+                    state.addFurniture(item)
+                case .moveFurniture(let itemID, let origin):
+                    state.moveFurniture(itemID, to: origin)
+                case .setFurnitureHidden(let itemID, let hidden):
+                    state.setFurnitureHidden(itemID, hidden)
+                case .undoLastFurnitureEditButtonTapped:
+                    state.undoFurniture()
                 case .scans:
                     break
                 case .undoLastScanPlacementButtonTapped:
