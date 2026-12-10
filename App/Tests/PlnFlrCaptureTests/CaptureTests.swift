@@ -301,6 +301,23 @@ import Testing
 
     #expect(decoded.version == 1)
     #expect(decoded.state.projects[0].geometryCorrections.isEmpty)
+    #expect(decoded.state.projects[0].storeys.isEmpty)
+    #expect(decoded.state.projects[0].planningScope == nil)
+
+    let floorID = UUID(uuidString: "00000000-0000-0000-0000-000000000005")!
+    var legacyFloor = WorkspaceArchive.FloorRecord(Workspace.Floor.State(id: floorID, name: "Salon", room: try rectangle(widthMm: 4000, heightMm: 3000)))
+    legacyFloor.storey = "Parter"
+    let legacyFloorJSON = String(data: try JSONEncoder().encode([legacyFloor]), encoding: .utf8)!
+        .dropFirst().dropLast()
+    let legacyWithFloor = String(decoding: legacyArchive, as: UTF8.self)
+        .replacingOccurrences(of: "\"floors\": []", with: "\"floors\": [\(legacyFloorJSON)]")
+    let decodedWithFloor = try JSONDecoder().decode(WorkspaceArchive.self, from: Data(legacyWithFloor.utf8))
+
+    #expect(decodedWithFloor.version == 1)
+    #expect(decodedWithFloor.state.projects[0].storeys.isEmpty)
+    #expect(decodedWithFloor.state.projects[0].floors[0].id == floorID)
+    #expect(decodedWithFloor.state.projects[0].floors[0].storey == "Parter")
+    #expect(decodedWithFloor.state.projects[0].floors[0].storeyID == nil)
 }
 
 @Test func versionOneArchiveWithoutImportedSourceLoadsUnchanged() throws {

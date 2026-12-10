@@ -81,17 +81,25 @@ import Testing
         projects: [.init(id: projectID, name: "Dom", scans: [scan], floors: [.init(id: originalID, name: "Salon", room: room)], selectedFloorIDs: [originalID])],
         selectedProjectID: projectID
     )
+    let storeyID = UUID(uuidString: "00000000-0000-0000-0000-000000000004")!
+    let storey = Storey(id: storeyID, name: "Parter", heightMm: 0)
+    state.projects[0].storeys = [storey]
+    state.projects[0].floors[0].storeyID = storeyID
     state.hasLoaded = true
     let store = await TestStoreActor(initialState: state) {
         Workspace().environment(\.workspaceFiles, WorkspaceFiles(load: { try storage.load() }, save: { try storage.save($0) }))
     }
     let (left, right) = try splitRoom(room, axis: .x, atMm: 1500)
-    let first = Workspace.Floor.State(id: leftID, name: "Salon A", room: left!, accessID: originalID)
-    let second = Workspace.Floor.State(id: rightID, name: "Salon B", room: right!, accessID: originalID)
+    var first = Workspace.Floor.State(id: leftID, name: "Salon A", room: left!, accessID: originalID)
+    var second = Workspace.Floor.State(id: rightID, name: "Salon B", room: right!, accessID: originalID)
+    var originalFloor = Workspace.Floor.State(id: originalID, name: "Salon", room: room)
+    first.storeyID = storeyID
+    second.storeyID = storeyID
+    originalFloor.storeyID = storeyID
     let expectedCorrection = GeometryCorrection(
         id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!,
         operation: .split(axis: .x, atMm: 1500),
-        before: [FloorSnapshot(Workspace.Floor.State(id: originalID, name: "Salon", room: room))],
+        before: [FloorSnapshot(originalFloor)],
         after: [FloorSnapshot(first), FloorSnapshot(second)]
     )
 
@@ -110,6 +118,9 @@ import Testing
     let correction = corrections[0]
     #expect(correction.operation == GeometryCorrection.Operation.split(axis: .x, atMm: 1500))
     #expect(correction.before.map { $0.id } == [originalID])
+    #expect(correction.before[0].storeyID == storeyID)
+    #expect(correction.after.allSatisfy { $0.storeyID == storeyID })
+    #expect(restored.projects[0].storeys == [storey])
     #expect(correction.before[0].name == "Salon")
     #expect(correction.before[0].room == room)
     #expect(correction.after.map { $0.id } == [leftID, rightID])
@@ -132,6 +143,7 @@ import Testing
     #expect(restoredAfterUndo.projects[0].geometryCorrections == [correction])
     #expect(restoredAfterUndo.projects[0].undoneGeometryCorrectionIDs == [correction.id])
     #expect(restoredAfterUndo.projects[0].floors.map { $0.room } == [room])
+    #expect(restoredAfterUndo.projects[0].floors[0].storeyID == storeyID)
     #expect(restoredAfterUndo.projects[0].scans[0].sourceUsdz == source)
 }
 
@@ -237,22 +249,48 @@ import Testing
     let leftID = UUID(uuidString: "00000000-0000-0000-0000-000000000098")!
     let rightID = UUID(uuidString: "00000000-0000-0000-0000-000000000097")!
     let joinedID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
-    let project = Workspace.Project.State(id: projectID, name: "Projekt 1", floors: [
+    let storeyID = UUID(uuidString: "00000000-0000-0000-0000-000000000003")!
+    let storey = Storey(id: storeyID, name: "Piętro", heightMm: 2600)
+    var project = Workspace.Project.State(id: projectID, name: "Projekt 1", floors: [
         Workspace.Floor.State(id: leftID, name: "Salon A", room: left),
         Workspace.Floor.State(id: rightID, name: "Salon B", room: right),
     ], selectedFloorIDs: [leftID, rightID])
+    project.storeys = [storey]
+    project.floors[0].storeyID = storeyID
+    project.floors[1].storeyID = storeyID
     let store = await TestStoreActor(initialState: Workspace.State(projects: [project], selectedProjectID: projectID)) {
         Workspace()
     }
     let joined = try joinRooms(left, right)
     var joinedFloor = Workspace.Floor.State(id: joinedID, name: "Salon A", room: joined)
     joinedFloor.copyMaterial(from: project.floors[0])
+    joinedFloor.storeyID = storeyID
     let correction = GeometryCorrection(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, operation: .join, before: project.floors.map(FloorSnapshot.init), after: [FloorSnapshot(joinedFloor)])
     await store.send(.joinSelectedButtonTapped) {
         $0.projects[0].floors = [snap(joinedFloor)]
         $0.projects[0].geometryCorrections = [correction]
         $0.projects[0].selectedFloorIDs = [joinedID]
     }
+    #expect(await store.projects[0].floors[0].storeyID == storeyID)
+    #expect(await store.projects[0].storeys == [storey])
+
+    let otherStoreyID = UUID(uuidString: "00000000-0000-0000-0000-000000000004")!
+    var crossStoreyProject = Workspace.Project.State(id: projectID, name: "Projekt 1", floors: [
+        Workspace.Floor.State(id: leftID, name: "Salon A", room: left),
+        Workspace.Floor.State(id: rightID, name: "Salon B", room: right),
+    ], selectedFloorIDs: [leftID, rightID])
+    crossStoreyProject.storeys = [storey, Storey(id: otherStoreyID, name: "Strzycha", heightMm: 1200)]
+    crossStoreyProject.floors[0].storeyID = storeyID
+    crossStoreyProject.floors[1].storeyID = otherStoreyID
+    let rejectStore = await TestStoreActor(initialState: Workspace.State(projects: [crossStoreyProject], selectedProjectID: projectID)) {
+        Workspace()
+    }
+    await rejectStore.send(.joinSelectedButtonTapped)
+    #expect(await rejectStore.projects[0].floors.count == 2)
+    #expect(await rejectStore.projects[0].floors[0].storeyID == storeyID)
+    #expect(await rejectStore.projects[0].floors[1].storeyID == otherStoreyID)
+    #expect(await rejectStore.projects[0].geometryCorrections.isEmpty)
+    #expect(await rejectStore.projects[0].selectedFloorIDs == [leftID, rightID])
 }
 
 @Test func layButtonTappedUsesFloorGeometry() async throws {
