@@ -29,26 +29,6 @@ extension Workspace.Project.State {
         return try floorsForPlanning(ids)
     }
 
-    func validateScopeGeometry(_ floors: [Workspace.Floor.State]) throws {
-        for (index, first) in floors.enumerated() {
-            for second in floors.dropFirst(index + 1) {
-                guard !onProvenSeparateStoreys(first, second) else { continue }
-                guard footprintOverlapAreaMm2(first.room, second.room) == 0 else {
-                    throw PlanningScopeError.conflict
-                }
-            }
-        }
-    }
-
-    private func onProvenSeparateStoreys(_ a: Workspace.Floor.State, _ b: Workspace.Floor.State) -> Bool {
-        func label(_ value: String?) -> String? {
-            let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed?.isEmpty == false ? trimmed : nil
-        }
-        guard let storeyA = label(a.storey), let storeyB = label(b.storey) else { return false }
-        return storeyA != storeyB
-    }
-
     var planningScopeMessage: String? {
         do {
             _ = try resolvePlanningScope()
@@ -96,11 +76,8 @@ extension Workspace.State {
                 isPaywallPresented = true
                 return
             }
-            if isScopePlanning { try projects[p].validateScopeGeometry(floors) }
             let plans = try floors.map { try $0.makePlan() }
             commitPlans(plans, floors: floors, projectIndex: p)
-        } catch let error as PlanningScopeError {
-            projects[p].error = error.localizedDescription
         } catch {
             if isScopePlanning || ids.count != 1 { projects[p].error = error.localizedDescription }
             for f in projects[p].floors.indices where ids.contains(projects[p].floors[f].id) {
