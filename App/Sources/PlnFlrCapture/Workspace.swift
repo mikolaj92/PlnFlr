@@ -40,6 +40,7 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
         var state = Workspace.Floor.State(
             id: id,
             name: name,
+            storey: storey,
             room: room,
             thresholds: thresholds,
             windows: windows,
@@ -48,7 +49,6 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
             plankWidthM: plankWidthM,
             accessID: accessID
         )
-        state.storey = storey
         state.material = material
         state.packSize = packSize
         state.groutMm = groutMm
@@ -315,6 +315,7 @@ public struct Workspace {
             public init(
                 id: UUID,
                 name: String,
+                storey: String? = nil,
                 room: Room,
                 thresholds: [Threshold] = [],
                 windows: [Opening] = [],
@@ -334,6 +335,7 @@ public struct Workspace {
                 self.plankLengthM = plankLengthM
                 self.plankWidthM = plankWidthM
                 self.room = room
+                self.storey = storey
                 self.thresholds = thresholds
                 self.windows = windows
             }
@@ -738,6 +740,7 @@ public struct Workspace {
                         state.isPaywallPresented = true
                         return
                     }
+                    try state.projects[p].validatePlanningConflicts(floors)
                     let plans = try floors.map { try $0.makePlan() }
                     var variant = FloorVariant(
                         id: uuid(), floorIDs: floors.map(\.id),

@@ -268,6 +268,25 @@ public func intersectRect(_ rect: [Vertex], outer: [Vertex], holes: [[Vertex]]) 
     return [clipped]
 }
 
+public func overlapAreaMm2(_ room: Room, _ other: Room) -> Int {
+    guard isOrthogonal(room.outer.vertices), isOrthogonal(other.outer.vertices) else {
+        guard let box = AABB(room.outer.vertices), let otherBox = AABB(other.outer.vertices),
+              let hit = box.intersection(otherBox) else { return 0 }
+        return areaMm2(hit.vertices)
+    }
+    var parts: [AABB] = []
+    for rect in orthogonalRects(room.outer.vertices) {
+        for cut in orthogonalRects(other.outer.vertices) {
+            if let hit = rect.intersection(cut) { parts.append(hit) }
+        }
+    }
+    for hole in room.holes + other.holes {
+        guard let cut = AABB(hole.vertices) else { continue }
+        parts = parts.flatMap { $0.subtracting(cut) }
+    }
+    return parts.reduce(0) { $0 + areaMm2($1.vertices) }
+}
+
 private func optionalList(_ box: AABB?) -> [AABB]? {
     box.map { [$0] }
 }

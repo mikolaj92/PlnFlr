@@ -12,6 +12,14 @@ enum PlanningScopeError: LocalizedError {
     }
 }
 
+struct PlanningSurfaceConflict: LocalizedError {
+    let surfaces: String
+
+    var errorDescription: String? {
+        "Powierzchnie zakresu nakładają się w tych samych współrzędnych: \(surfaces). Rozdziel je geometrią albo przypisz pokoje do różnych kondygnacji."
+    }
+}
+
 enum ManualRoomError: Error {
     case invalidDimensions
 }
