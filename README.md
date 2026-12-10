@@ -18,7 +18,7 @@ Z obrysu pomieszczenia (prostokąt, L, dowolny wielokąt z otworami) i wymiaru d
 
 Uproszczony podgląd 2D/3D korzysta z elementów `LayoutPlan`. Kolorystyka dąb/orzech lub neutralna kamienna nie odwzorowuje konkretnego produktu. Podgląd nie renderuje skanu RoomPlan w tle i nie podnosi dokładności pomiarów. Wizualizacja, geometria, BOM i koszt muszą dotyczyć tego samego wariantu; dokładność ilości nie może przekraczać dokładności źródłowych pomiarów.
 
-Przed obliczeniem zakresu odrzucane są pary powierzchni o dodatnim polu przecięcia we wspólnych współrzędnych; otwory zmniejszają liczone przecięcie, wspólna krawędź przechodzi, a powierzchnie różnych kondygnacji mogą się nakładać w rzucie.
+Przed obliczeniem zakresu odrzucane są pary powierzchni o dodatnim polu przecięcia we wspólnych współrzędnych; otwory zmniejszają liczone przecięcie, wspólna krawędź przechodzi, a powierzchnie różnych kondygnacji mogą się nakładać w rzucie. Dla nieprostokątnej geometrii porównanie jest ostrożne: odrzucenie opiera się o pola ograniczające, a błąd oznacza pomiar przybliżony.
 
 ## Granica bezpieczeństwa
 

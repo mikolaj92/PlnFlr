@@ -268,23 +268,46 @@ public func intersectRect(_ rect: [Vertex], outer: [Vertex], holes: [[Vertex]]) 
     return [clipped]
 }
 
-public func overlapAreaMm2(_ room: Room, _ other: Room) -> Int {
-    guard isOrthogonal(room.outer.vertices), isOrthogonal(other.outer.vertices) else {
-        guard let box = AABB(room.outer.vertices), let otherBox = AABB(other.outer.vertices),
-              let hit = box.intersection(otherBox) else { return 0 }
-        return areaMm2(hit.vertices)
-    }
-    var parts: [AABB] = []
-    for rect in orthogonalRects(room.outer.vertices) {
-        for cut in orthogonalRects(other.outer.vertices) {
-            if let hit = rect.intersection(cut) { parts.append(hit) }
+public struct RoomOverlap {
+    public let areaMm2: Int
+    public let isExact: Bool
+}
+
+public func footprintOverlap(_ room: Room, _ other: Room) -> RoomOverlap {
+    if let cells = footprintCells(room), let otherCells = footprintCells(other) {
+        var area = 0
+        for cell in cells {
+            for cut in otherCells {
+                if let hit = cell.intersection(cut) { area += areaMm2(hit.vertices) }
+            }
         }
+        return RoomOverlap(areaMm2: area, isExact: true)
     }
-    for hole in room.holes + other.holes {
-        guard let cut = AABB(hole.vertices) else { continue }
-        parts = parts.flatMap { $0.subtracting(cut) }
+    guard let box = bounds(room.outer.vertices),
+          let otherBox = bounds(other.outer.vertices),
+          let hit = box.intersection(otherBox) else {
+        return RoomOverlap(areaMm2: 0, isExact: false)
     }
-    return parts.reduce(0) { $0 + areaMm2($1.vertices) }
+    return RoomOverlap(areaMm2: areaMm2(hit.vertices), isExact: false)
+}
+
+private func footprintCells(_ room: Room) -> [AABB]? {
+    guard isOrthogonal(room.outer.vertices) else { return nil }
+    var cells = orthogonalRects(room.outer.vertices)
+    guard !cells.isEmpty else { return nil }
+    for hole in room.holes {
+        guard isOrthogonal(hole.vertices), let box = AABB(hole.vertices) else { return nil }
+        cells = cells.flatMap { $0.subtracting(box) }
+    }
+    return cells
+}
+
+private func bounds(_ vertices: [Vertex]) -> AABB? {
+    let points = clean(vertices)
+    guard let minX = points.map(\.xMm).min(), let maxX = points.map(\.xMm).max(),
+          let minY = points.map(\.yMm).min(), let maxY = points.map(\.yMm).max(),
+          maxX > minX, maxY > minY else { return nil }
+    return AABB(minX: minX, minY: minY, maxX: maxX, maxY: maxY)
 }
 
 private func optionalList(_ box: AABB?) -> [AABB]? {

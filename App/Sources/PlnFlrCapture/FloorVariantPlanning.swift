@@ -35,8 +35,12 @@ extension Workspace.Project.State {
                 let first = surfaces[index].storey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let second = other.storey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 if !first.isEmpty, !second.isEmpty, first != second { continue }
-                guard overlapAreaMm2(surfaces[index].room, other.room) == 0 else {
-                    throw PlanningSurfaceConflict(surfaces: "\(surfaces[index].name) i \(other.name)")
+                let overlap = footprintOverlap(surfaces[index].room, other.room)
+                guard overlap.areaMm2 == 0 else {
+                    throw PlanningSurfaceConflict(
+                        surfaces: "\(surfaces[index].name) i \(other.name)",
+                        isApproximate: !overlap.isExact
+                    )
                 }
             }
         }
@@ -89,7 +93,7 @@ extension Workspace.State {
                 isPaywallPresented = true
                 return
             }
-            if isScopePlanning { try projects[p].validatePlanningConflicts(floors) }
+            try projects[p].validatePlanningConflicts(floors)
             let plans = try floors.map { try $0.makePlan() }
             commitPlans(plans, floors: floors, projectIndex: p)
         } catch {
