@@ -141,6 +141,7 @@ import Testing
     let originalID = UUID(uuidString: "00000000-0000-0000-0000-000000000098")!
     let leftID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
     let rightID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+    let storeyID = UUID(uuidString: "00000000-0000-0000-0000-000000000005")!
     let store = await TestStoreActor(
         initialState: Workspace.State(
             projects: [
@@ -148,7 +149,7 @@ import Testing
                     id: projectID,
                     name: "Projekt 1",
                     floors: [
-                        Workspace.Floor.State(id: originalID, name: "Salon", room: room),
+                        Workspace.Floor.State(id: originalID, name: "Salon", room: room, storeyID: storeyID),
                     ],
                     selectedFloorIDs: [originalID],
                     splitAtM: "1.500"
@@ -160,15 +161,21 @@ import Testing
         Workspace()
     }
     let (left, right) = try splitRoom(room, axis: .x, atMm: 1500)
-    let original = Workspace.Floor.State(id: originalID, name: "Salon", room: room)
-    let first = Workspace.Floor.State(id: leftID, name: "Salon A", room: left!, accessID: originalID)
-    let second = Workspace.Floor.State(id: rightID, name: "Salon B", room: right!, accessID: originalID)
+    let original = Workspace.Floor.State(id: originalID, name: "Salon", room: room, storeyID: storeyID)
+    let first = Workspace.Floor.State(id: leftID, name: "Salon A", room: left!, accessID: originalID, storeyID: storeyID)
+    let second = Workspace.Floor.State(id: rightID, name: "Salon B", room: right!, accessID: originalID, storeyID: storeyID)
     let correction = GeometryCorrection(id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!, operation: .split(axis: .x, atMm: 1500), before: [FloorSnapshot(original)], after: [FloorSnapshot(first), FloorSnapshot(second)])
     await store.send(.splitSelectedButtonTapped) {
         $0.projects[0].floors = [snap(first), snap(second)]
         $0.projects[0].geometryCorrections = [correction]
         $0.projects[0].selectedFloorIDs = [leftID]
     }
+    #expect(await store.projects[0].floors.map(\.storeyID) == [storeyID, storeyID])
+    let recordedCorrection = await store.projects[0].geometryCorrections.first
+    let recordedStoreyIDs: [UUID?] = recordedCorrection?.after.map(\.storeyID) ?? []
+    #expect(recordedStoreyIDs == [storeyID, storeyID])
+    let undoneStoreyIDs: [UUID?] = recordedCorrection?.before.map(\.storeyID) ?? []
+    #expect(undoneStoreyIDs == [storeyID])
 }
 
 @Test func joinPersistsBothOriginalGeometriesInCorrectionLineage() async throws {
@@ -253,6 +260,17 @@ import Testing
         $0.projects[0].geometryCorrections = [correction]
         $0.projects[0].selectedFloorIDs = [joinedID]
     }
+    let upperStoreyID = UUID(uuidString: "00000000-0000-0000-0000-000000000006")!
+    let otherStoreyID = UUID(uuidString: "00000000-0000-0000-0000-000000000007")!
+    let separated = Workspace.State(projects: [Workspace.Project.State(id: projectID, name: "Projekt 1", floors: [
+        Workspace.Floor.State(id: leftID, name: "Salon A", room: left, storeyID: upperStoreyID),
+        Workspace.Floor.State(id: rightID, name: "Salon B", room: right, storeyID: otherStoreyID),
+    ], selectedFloorIDs: [leftID, rightID])], selectedProjectID: projectID)
+    let rejectedStore = await TestStoreActor(initialState: separated) { Workspace() }
+    await rejectedStore.send(.joinSelectedButtonTapped)
+    #expect(await rejectedStore.projects[0].floors.map(\.storeyID) == [upperStoreyID, otherStoreyID])
+    #expect(await rejectedStore.projects[0].geometryCorrections.isEmpty)
+    #expect(await rejectedStore.projects[0].selectedFloorIDs == [leftID, rightID])
 }
 
 @Test func layButtonTappedUsesFloorGeometry() async throws {
