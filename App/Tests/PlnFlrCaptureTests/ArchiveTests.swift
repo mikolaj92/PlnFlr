@@ -40,10 +40,20 @@ import Testing
     let replacementProject = Workspace.Project.State(id: UUID(), name: "Zmieniony dom")
     try storage.save(WorkspaceArchive(Workspace.State(projects: [replacementProject], selectedProjectID: replacementProject.id)))
 
+    let savedBytes = try Data(contentsOf: url)
     try originalGeneration.seek(toOffset: 0)
     #expect(try originalGeneration.readToEnd() == originalBytes)
     #expect(try storage.load().projects[0].name == "Zmieniony dom")
     #expect(try Data(contentsOf: url) != originalBytes)
+
+    let orphan = Workspace.State(projects: [.init(id: UUID(), name: "Uszkodzony dom")])
+    let orphanFloor = Workspace.Floor.State(id: UUID(), name: "Salon", room: try rectangle(widthMm: 4000, heightMm: 3000))
+    orphan.projects[0].floors = [orphanFloor]
+    orphan.projects[0].floors[0].storeyID = UUID()
+    #expect(throws: MaterialInputError.self) { try storage.save(WorkspaceArchive(orphan)) }
+    #expect(try Data(contentsOf: url) == savedBytes)
+    try JSONEncoder().encode(WorkspaceArchive(orphan)).write(to: url)
+    #expect(throws: MaterialInputError.self) { try storage.load() }
 }
 
 @Test func workspaceSurvivesDiskRoundTrip() throws {
@@ -58,9 +68,16 @@ import Testing
         .init(id: UUID(), label: "Parter", rooms: captured.rooms, sourceUsdz: sourceUsdz)
     ], floors: [floor], selectedFloorIDs: [floor.id])
     let state = Workspace.State(projects: [project], selectedProjectID: project.id)
+    let storeyID = UUID(uuidString: "00000000-0000-0000-0000-000000000004")!
+    state.projects[0].storeys = [Storey(id: storeyID, name: "Parter", heightMm: 0), Storey(id: UUID(uuidString: "00000000-0000-0000-0000-000000000005")!, name: "Piętro", heightMm: 2600)]
+    state.projects[0].floors[0].storeyID = storeyID
+    state.projects[0].planningScope = .house
     try storage.save(WorkspaceArchive(state))
     let restored = try storage.load().state
     expectNoDifference(restored.projects, state.projects)
     expectNoDifference(restored.selectedProjectID, state.selectedProjectID)
     expectNoDifference(restored.projects[0].scans[0].sourceUsdz, sourceUsdz)
+    #expect(restored.projects[0].floors[0].storeyID == storeyID)
+    #expect(restored.projects[0].storeys.first?.heightMm == 2600)
+    #expect(restored.projects[0].planningScope == .house)
 }

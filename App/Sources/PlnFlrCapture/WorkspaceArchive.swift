@@ -221,12 +221,22 @@ public struct WorkspaceStorage: Sendable {
 extension WorkspaceArchive {
     func validate() throws {
         for project in projects {
-            guard Set(project.floors.map(\.id)).count == project.floors.count,
-                  Set(project.storeys.map(\.id)).count == project.storeys.count else { throw MaterialInputError.invalid }
-            let storeyIDs = Set(project.storeys.map(\.id))
-            let referenced = project.floors.map(\.storeyID) + project.geometryCorrections.flatMap { $0.before + $0.after }.map(\.storeyID)
-                + project.floorVariants.flatMap { ($0.before ?? []) + ($0.inputs ?? []) }.map(\.storeyID)
-            guard referenced.compactMap({ $0 }).allSatisfy({ storeyIDs.contains($0) }) else { throw MaterialInputError.invalid }
+            let floorIDs = project.floors.map(\.id)
+            guard Set(floorIDs).count == floorIDs.count else { throw MaterialInputError.invalid }
+            let storeyIDs = project.storeys.map(\.id)
+            guard Set(storeyIDs).count == storeyIDs.count else { throw MaterialInputError.invalid }
+            let knownStoreys = Set(storeyIDs)
+            var referenced: [UUID?] = project.floors.map(\.storeyID)
+            for correction in project.geometryCorrections {
+                referenced += correction.before.map(\.storeyID) + correction.after.map(\.storeyID)
+            }
+            for variant in project.floorVariants {
+                referenced += (variant.before ?? []).map(\.storeyID)
+                referenced += (variant.inputs ?? []).map(\.storeyID)
+            }
+            for storeyID in referenced {
+                if let storeyID, !knownStoreys.contains(storeyID) { throw MaterialInputError.invalid }
+            }
             let active = project.floorVariants.filter { $0.before != nil && !project.undoneFloorVariantIDs.contains($0.id) }
             guard active.count <= 1 else { throw MaterialInputError.invalid }
             for variant in project.floorVariants where variant.before != nil {

@@ -301,6 +301,8 @@ import Testing
 
     #expect(decoded.version == 1)
     #expect(decoded.state.projects[0].geometryCorrections.isEmpty)
+    #expect(decoded.state.projects[0].storeys.isEmpty)
+    #expect(decoded.state.projects[0].planningScope == nil)
 }
 
 @Test func versionOneArchiveWithoutImportedSourceLoadsUnchanged() throws {
