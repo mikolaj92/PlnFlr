@@ -400,6 +400,57 @@ private func unionOrthogonalRects(_ rects: [AABB]) -> [Vertex] {
     return normalizeRing(ring)
 }
 
+public struct RoomConflict: Equatable, Sendable {
+    public var approximate: Bool
+    public var overlapMm2: Int
+
+    public init(approximate: Bool, overlapMm2: Int) {
+        self.approximate = approximate
+        self.overlapMm2 = overlapMm2
+    }
+}
+
+func bounds(_ vertices: [Vertex]) -> AABB {
+    AABB(
+        minX: vertices.map(\.xMm).min() ?? 0,
+        minY: vertices.map(\.yMm).min() ?? 0,
+        maxX: vertices.map(\.xMm).max() ?? 0,
+        maxY: vertices.map(\.yMm).max() ?? 0
+    )
+}
+
+public func roomFootprintConflict(_ a: Room, _ b: Room) -> RoomConflict? {
+    var approximate = false
+    func footprints(_ room: Room) -> [AABB] {
+        guard isOrthogonal(room.outer.vertices) else {
+            approximate = true
+            return [bounds(room.outer.vertices)]
+        }
+        return orthogonalRects(room.outer.vertices)
+    }
+    func cutBoxes(_ room: Room) -> [AABB] {
+        room.holes.compactMap { hole in
+            if let box = AABB(hole.vertices) { return box }
+            approximate = true
+            return nil
+        }
+    }
+    let aCells = footprints(a)
+    let bCells = footprints(b)
+    let cuts = cutBoxes(a) + cutBoxes(b)
+    var total = 0
+    for ca in aCells {
+        for cb in bCells {
+            guard let hit = ca.intersection(cb) else { continue }
+            var parts = [hit]
+            for cut in cuts { parts = parts.flatMap { $0.subtracting(cut) } }
+            total += parts.reduce(0) { $0 + $1.width * $1.height }
+        }
+    }
+    guard total > 0 else { return nil }
+    return RoomConflict(approximate: approximate, overlapMm2: total)
+}
+
 public func insetRoom(_ room: Room, gapMm: Int) throws -> Room {
     let (inner, holes) = try inset(
         outer: room.outer.vertices,
