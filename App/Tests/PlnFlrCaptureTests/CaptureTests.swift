@@ -289,7 +289,7 @@ import Testing
         "id": "00000000-0000-0000-0000-000000000001",
         "name": "Dom",
         "scans": [],
-        "floors": [],
+        "floors": [{"material": "plank", "packSize": "8", "groutMm": "3", "accessID": "00000000-0000-0000-0000-000000000002", "id": "00000000-0000-0000-0000-000000000003", "name": "Salon", "storey": "Piętro", "room": {"outer": {"vertices": [{"xMm": 0, "yMm": 0}, {"xMm": 4000, "yMm": 0}, {"xMm": 4000, "yMm": 3000}, {"xMm": 0, "yMm": 3000}]}, "holes": []}, "thresholds": [], "windows": [], "expansionMm": "10", "plankLengthM": "1.383", "plankWidthM": "0.156"}],
         "selectedFloorIDs": [],
         "splitAtM": "1.500",
         "splitAxis": "x"
@@ -299,8 +299,8 @@ import Testing
 
     let decoded = try JSONDecoder().decode(WorkspaceArchive.self, from: legacyArchive)
 
-    #expect(decoded.version == 1)
-    #expect(decoded.state.projects[0].geometryCorrections.isEmpty)
+    #expect(decoded.version == 1); #expect(decoded.state.projects[0].storeys.isEmpty); #expect(decoded.state.projects[0].floors[0].storey == "Piętro" && decoded.state.projects[0].floors[0].storeyID == nil)
+    #expect(decoded.state.projects[0].geometryCorrections.isEmpty); #expect(decoded.state.projects[0].selectedFloorIDs.isEmpty)
 }
 
 @Test func versionOneArchiveWithoutImportedSourceLoadsUnchanged() throws {

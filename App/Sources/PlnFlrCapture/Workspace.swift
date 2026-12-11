@@ -2,11 +2,22 @@ import ComposableArchitecture2
 import Foundation
 import PlnFlrLayout
 
+public struct Storey: Codable, Equatable, Hashable, Sendable, Identifiable {
+    public let id: UUID
+    public var heightMm: Int
+
+    public init(id: UUID, heightMm: Int) {
+        self.id = id
+        self.heightMm = heightMm
+    }
+}
+
 /// A durable snapshot of a floor before or after a user-initiated geometry operation.
 public struct FloorSnapshot: Codable, Equatable, Sendable {
     public let id: UUID
     public let name: String
     public let storey: String?
+    public let storeyID: UUID?
     public let room: Room
     public let thresholds: [Threshold]
     public let windows: [Opening]
@@ -23,6 +34,7 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
         id = state.id
         name = state.name
         storey = state.storey
+        storeyID = state.storeyID
         room = state.room
         thresholds = state.thresholds
         windows = state.windows
@@ -49,6 +61,7 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
             accessID: accessID
         )
         state.storey = storey
+        state.storeyID = storeyID
         state.material = material
         state.packSize = packSize
         state.groutMm = groutMm
@@ -305,6 +318,7 @@ public struct Workspace {
             public var id: UUID { floorID }
             public var name: String
             public var storey: String?
+            public var storeyID: UUID?
             public var plan: LayoutPlan?
             public var plankLengthM: String
             public var plankWidthM: String
@@ -323,9 +337,11 @@ public struct Workspace {
                 plankWidthM: String = "0.156",
                 plan: LayoutPlan? = nil,
                 error: String? = nil,
-                accessID: UUID? = nil
+                accessID: UUID? = nil,
+                storeyID: UUID? = nil
             ) {
                 self.accessID = accessID ?? id
+                self.storeyID = storeyID
                 self.error = error
                 self.expansionMm = expansionMm
                 self.floorID = id
@@ -361,6 +377,7 @@ public struct Workspace {
         public struct State: Equatable, Identifiable, Sendable {
             public var error: String?
             public var floors: [Floor.State]
+            public var storeys: [Storey]
             public var geometryCorrections: [GeometryCorrection]
             public var undoneGeometryCorrectionIDs: [UUID]
             public var scanPlacements: [ScanPlacement]
@@ -388,6 +405,7 @@ public struct Workspace {
                 name: String,
                 scans: [Scan.State] = [],
                 floors: [Floor.State] = [],
+                storeys: [Storey] = [],
                 selectedFloorIDs: [UUID] = [],
                 splitAtM: String = "1.500",
                 splitAxis: SplitAxis = .x,
@@ -405,6 +423,7 @@ public struct Workspace {
             ) {
                 self.error = error
                 self.floors = floors
+                self.storeys = storeys
                 self.geometryCorrections = geometryCorrections
                 self.undoneGeometryCorrectionIDs = undoneGeometryCorrectionIDs
                 self.scanPlacements = scanPlacements
@@ -874,7 +893,8 @@ public struct Workspace {
                         expansionMm: original.expansionMm,
                         plankLengthM: original.plankLengthM,
                         plankWidthM: original.plankWidthM,
-                        accessID: original.accessID
+                        accessID: original.accessID,
+                        storeyID: original.storeyID
                     )
                     var second = Floor.State(
                         id: uuid(),
@@ -885,7 +905,8 @@ public struct Workspace {
                         expansionMm: original.expansionMm,
                         plankLengthM: original.plankLengthM,
                         plankWidthM: original.plankWidthM,
-                        accessID: original.accessID
+                        accessID: original.accessID,
+                        storeyID: original.storeyID
                     )
                     first.copyMaterial(from: original)
                     second.copyMaterial(from: original)
@@ -910,6 +931,7 @@ public struct Workspace {
                 let selectedIDs = state.projects[index].selectedFloorIDs
                 let selected = state.projects[index].floors.filter { selectedIDs.contains($0.floorID) }
                 guard selected.count == 2 else { return }
+                guard selected[0].storeyID == selected[1].storeyID else { return }
                 do {
                     let joined = try joinRooms(selected[0].room, selected[1].room)
                     let inputs = selected.map(FloorSnapshot.init)
@@ -922,7 +944,8 @@ public struct Workspace {
                         expansionMm: selected[0].expansionMm,
                         plankLengthM: selected[0].plankLengthM,
                         plankWidthM: selected[0].plankWidthM,
-                        accessID: selected[0].accessID == selected[1].accessID ? selected[0].accessID : nil
+                        accessID: selected[0].accessID == selected[1].accessID ? selected[0].accessID : nil,
+                        storeyID: selected[0].storeyID
                     )
                     item.copyMaterial(from: selected[0])
                     item.storey = selected[0].storey == selected[1].storey ? selected[0].storey : nil
