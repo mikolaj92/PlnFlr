@@ -268,48 +268,6 @@ public func intersectRect(_ rect: [Vertex], outer: [Vertex], holes: [[Vertex]]) 
     return [clipped]
 }
 
-public struct RoomOverlap {
-    public let areaMm2: Int
-    public let isExact: Bool
-}
-
-public func footprintOverlap(_ room: Room, _ other: Room) -> RoomOverlap {
-    if let cells = footprintCells(room), let otherCells = footprintCells(other) {
-        var area = 0
-        for cell in cells {
-            for cut in otherCells {
-                if let hit = cell.intersection(cut) { area += areaMm2(hit.vertices) }
-            }
-        }
-        return RoomOverlap(areaMm2: area, isExact: true)
-    }
-    guard let box = bounds(room.outer.vertices),
-          let otherBox = bounds(other.outer.vertices),
-          let hit = box.intersection(otherBox) else {
-        return RoomOverlap(areaMm2: 0, isExact: false)
-    }
-    return RoomOverlap(areaMm2: areaMm2(hit.vertices), isExact: false)
-}
-
-private func footprintCells(_ room: Room) -> [AABB]? {
-    guard isOrthogonal(room.outer.vertices) else { return nil }
-    var cells = orthogonalRects(room.outer.vertices)
-    guard !cells.isEmpty else { return nil }
-    for hole in room.holes {
-        guard isOrthogonal(hole.vertices), let box = AABB(hole.vertices) else { return nil }
-        cells = cells.flatMap { $0.subtracting(box) }
-    }
-    return cells
-}
-
-private func bounds(_ vertices: [Vertex]) -> AABB? {
-    let points = clean(vertices)
-    guard let minX = points.map(\.xMm).min(), let maxX = points.map(\.xMm).max(),
-          let minY = points.map(\.yMm).min(), let maxY = points.map(\.yMm).max(),
-          maxX > minX, maxY > minY else { return nil }
-    return AABB(minX: minX, minY: minY, maxX: maxX, maxY: maxY)
-}
-
 private func optionalList(_ box: AABB?) -> [AABB]? {
     box.map { [$0] }
 }

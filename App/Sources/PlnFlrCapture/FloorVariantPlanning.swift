@@ -70,6 +70,15 @@ extension Workspace.State {
         return hasPro || (ids.count == 1 && (freeRoomID == nil || ids.first == freeRoomID))
     }
 
+    mutating func planSurfaces(_ floors: [Workspace.Floor.State], projectIndex p: Int) throws
+        -> [LayoutPlan]
+    {
+        try projects[p].validatePlanningConflicts(floors)
+        let plans = try floors.map { try $0.makePlan() }
+        commitPlans(plans, floors: floors, projectIndex: p)
+        return plans
+    }
+
     mutating func commitPlans(_ plans: [LayoutPlan], floors: [Workspace.Floor.State], projectIndex p: Int) {
         for (floor, plan) in zip(floors, plans) {
             if let f = projects[p].floors.firstIndex(where: { $0.id == floor.id }) {
@@ -93,9 +102,7 @@ extension Workspace.State {
                 isPaywallPresented = true
                 return
             }
-            try projects[p].validatePlanningConflicts(floors)
-            let plans = try floors.map { try $0.makePlan() }
-            commitPlans(plans, floors: floors, projectIndex: p)
+            try planSurfaces(floors, projectIndex: p)
         } catch {
             if isScopePlanning || ids.count != 1 { projects[p].error = error.localizedDescription }
             for f in projects[p].floors.indices where ids.contains(projects[p].floors[f].id) {

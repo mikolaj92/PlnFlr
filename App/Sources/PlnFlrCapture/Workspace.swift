@@ -740,8 +740,7 @@ public struct Workspace {
                         state.isPaywallPresented = true
                         return
                     }
-                    try state.projects[p].validatePlanningConflicts(floors)
-                    let plans = try floors.map { try $0.makePlan() }
+                    let plans = try state.planSurfaces(floors, projectIndex: p)
                     var variant = FloorVariant(
                         id: uuid(), floorIDs: floors.map(\.id),
                         areaNetMm2: plans.reduce(0) { $0 + $1.bom.areaNetMm2 },
@@ -753,7 +752,6 @@ public struct Workspace {
                     variant.inputs = variant.before
                     variant.selectedFloorIDsBefore = state.projects[p].selectedFloorIDs
                     state.projects[p].floorVariants.append(variant)
-                    state.commitPlans(plans, floors: floors, projectIndex: p)
                 } catch {
                     state.projects[p].error = error.localizedDescription
                 }
