@@ -371,6 +371,8 @@ public struct Workspace {
             public var utilities: [UtilityRoute]
             public var utilityError: String?
             public var furniture: [FurnitureItem]
+            public var furnitureEdits: [FurnitureEdit]
+            public var undoneFurnitureEditIDs: [UUID]
             public var parts: [ModelPart]
             public var id: UUID { projectID }
             public var name: String
@@ -401,6 +403,8 @@ public struct Workspace {
                 walls: [WallSegment] = [],
                 utilities: [UtilityRoute] = [],
                 furniture: [FurnitureItem] = [],
+                furnitureEdits: [FurnitureEdit] = [],
+                undoneFurnitureEditIDs: [UUID] = [],
                 parts: [ModelPart] = []
             ) {
                 self.error = error
@@ -414,6 +418,8 @@ public struct Workspace {
                 self.walls = walls
                 self.utilities = utilities
                 self.furniture = furniture
+                self.furnitureEdits = furnitureEdits
+                self.undoneFurnitureEditIDs = undoneFurnitureEditIDs
                 self.parts = parts
                 self.name = name
                 self.projectID = id
@@ -434,6 +440,10 @@ public struct Workspace {
             case detachPart(UUID)
             case saveUtility(UtilityRouteDraft)
             case undoLastPartButtonTapped
+            case addFurniture(FurnitureDraft)
+            case moveFurniture(UUID, ScenePoint)
+            case hideFurniture(UUID)
+            case undoLastFurnitureEditButtonTapped
         }
 
         @FeatureEnvironment(\.uuid) var uuid
@@ -486,6 +496,39 @@ public struct Workspace {
                     }
                 case .detachPart(let id):
                     state.detachPart(id)
+                case .addFurniture(let draft):
+                    do {
+                        let item = try draft.item(id: draft.id ?? uuid())
+                        guard !state.furniture.contains(where: { $0.id == item.id }) else {
+                            throw FurnitureEditingError.duplicateID
+                        }
+                        state.furniture.append(item)
+                        state.error = nil
+                    } catch {
+                        state.error = error.localizedDescription
+                    }
+                case .moveFurniture(let id, let origin):
+                    guard let index = state.furniture.firstIndex(where: { $0.id == id }) else { return }
+                    let before = state.furniture[index]
+                    let after = FurnitureEditing.moved(before, to: origin)
+                    guard let edit = FurnitureEditing.record(id: uuid(), operation: .moved, before: before, after: after) else { return }
+                    state.furniture[index] = after
+                    state.furnitureEdits.append(edit)
+                    state.error = nil
+                case .hideFurniture(let id):
+                    guard let index = state.furniture.firstIndex(where: { $0.id == id }) else { return }
+                    let before = state.furniture[index]
+                    let after = FurnitureEditing.hidden(before)
+                    guard let edit = FurnitureEditing.record(id: uuid(), operation: .hiddenChanged, before: before, after: after) else { return }
+                    state.furniture[index] = after
+                    state.furnitureEdits.append(edit)
+                    state.error = nil
+                case .undoLastFurnitureEditButtonTapped:
+                    guard let edit = state.undoableFurnitureEdit,
+                          let index = state.furniture.firstIndex(where: { $0.id == edit.itemID }) else { return }
+                    state.furniture[index] = edit.before
+                    state.undoneFurnitureEditIDs.append(edit.id)
+                    state.error = nil
                 case .undoLastPartButtonTapped:
                     if let id = state.parts.last?.id { state.detachPart(id) }
                 case .scans:
@@ -976,6 +1019,10 @@ public struct Workspace {
 }
 
 extension Workspace.Project.State {
+    var undoableFurnitureEdit: FurnitureEdit? {
+        FurnitureEditing.undoable(in: furniture, edits: furnitureEdits, undoneIDs: undoneFurnitureEditIDs)
+    }
+
     mutating func detachPart(_ id: UUID) {
         parts.removeAll { $0.id == id }
         error = nil
