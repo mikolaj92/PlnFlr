@@ -12,16 +12,6 @@ enum PlanningScopeError: LocalizedError {
     }
 }
 
-struct PlanningSurfaceConflict: LocalizedError {
-    let surfaces: String
-    let isApproximate: Bool
-
-    var errorDescription: String? {
-        "Powierzchnie zakresu nakładają się w tych samych współrzędnych: \(surfaces). Rozdziel je geometrią albo przypisz pokoje do różnych kondygnacji."
-            + (isApproximate ? " Dla nieprostokątnej geometrii porównanie jest ostrożne, więc ten pomiar przecięcia jest przybliżeniem." : "")
-    }
-}
-
 enum ManualRoomError: Error {
     case invalidDimensions
 }

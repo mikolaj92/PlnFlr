@@ -29,23 +29,6 @@ extension Workspace.Project.State {
         return try floorsForPlanning(ids)
     }
 
-    func validatePlanningConflicts(_ surfaces: [Workspace.Floor.State]) throws {
-        for index in surfaces.indices {
-            for other in surfaces[(index + 1)...] {
-                let first = surfaces[index].storey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let second = other.storey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                if !first.isEmpty, !second.isEmpty, first != second { continue }
-                let overlap = footprintOverlap(surfaces[index].room, other.room)
-                guard overlap.areaMm2 == 0 else {
-                    throw PlanningSurfaceConflict(
-                        surfaces: "\(surfaces[index].name) i \(other.name)",
-                        isApproximate: !overlap.isExact
-                    )
-                }
-            }
-        }
-    }
-
     var planningScopeMessage: String? {
         do {
             _ = try resolvePlanningScope()
@@ -68,15 +51,6 @@ extension Workspace.State {
     func canPlan(_ floors: [Workspace.Floor.State]) -> Bool {
         let ids = Set(floors.map(\.accessID))
         return hasPro || (ids.count == 1 && (freeRoomID == nil || ids.first == freeRoomID))
-    }
-
-    mutating func planSurfaces(_ floors: [Workspace.Floor.State], projectIndex p: Int) throws
-        -> [LayoutPlan]
-    {
-        try projects[p].validatePlanningConflicts(floors)
-        let plans = try floors.map { try $0.makePlan() }
-        commitPlans(plans, floors: floors, projectIndex: p)
-        return plans
     }
 
     mutating func commitPlans(_ plans: [LayoutPlan], floors: [Workspace.Floor.State], projectIndex p: Int) {
@@ -102,7 +76,8 @@ extension Workspace.State {
                 isPaywallPresented = true
                 return
             }
-            try planSurfaces(floors, projectIndex: p)
+            let plans = try floors.map { try $0.makePlan() }
+            commitPlans(plans, floors: floors, projectIndex: p)
         } catch {
             if isScopePlanning || ids.count != 1 { projects[p].error = error.localizedDescription }
             for f in projects[p].floors.indices where ids.contains(projects[p].floors[f].id) {

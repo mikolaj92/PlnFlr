@@ -8,7 +8,9 @@ Przebieg RoomPlan dotyczy jednej kondygnacji. `StructureBuilder` składa pokoje,
 
 Wspólny podgląd skanów obsługuje ręczne przesunięcie, obrót i wysokość. Nie wyrównuje automatycznie osobnych sesji ani nie usuwa zdublowanych ścian. Wydzielanie `ModelPart` wybiera węzły bez zmiany ich położenia; nie jest cięciem geometrii. Importer podłóg nie jest ogólnym edytorem USDZ. Warianty USDZ wymagają sprawdzenia na rzeczywistych plikach.
 
-Projekt zawiera skany, podłogi, części i meble. Przypisanie pokoju do kondygnacji to etykieta `storey` na podłodze; nie ma niezależnego rejestru kondygnacji. Wybór pokoju/kondygnacji/domu w planowaniu korzysta z podłóg, nie z niezależnej mapy bazowej. Zapis mebli i proste bryły nie zapewniają powiązania obiektów z pokojem, kondygnacją lub skanem.
+Projekt zawiera skany, podłogi, części i meble, ale nie ma trwałego rejestru kondygnacji ani relacji pokoi do kondygnacji. `storey` jest etykietą podłogi. Wybór pokoju/kondygnacji/domu w planowaniu korzysta z podłóg, nie z niezależnej mapy bazowej. Zapis mebli i proste bryły nie zapewniają powiązania obiektów z pokojem, kondygnacją lub skanem.
+
+Warunek gotowości tych zakresów: zapisać i otworzyć dom z dwiema kondygnacjami i pokojem bez podłogi. Bez odczytu `floors`/`floorVariants` trzeba uzyskać trwałe identyfikatory pokoi i jednoznacznych rodziców. Wybór pokoju, kondygnacji i domu musi zwracać właściwe zbiory oraz zgodny podgląd źródeł, także po zmianie wariantu podłogi. Znany punkt i wysokość na obu kondygnacjach trzeba sprawdzić względem pomiarów. Korekta skanu i ponowne otwarcie muszą zachować położenie powiązanych obiektów oraz oryginalne źródła. Brak rejestru i relacji blokuje spełnienie tego warunku; test zapisu kolekcji mebli go nie zastępuje.
 
 Odłączenie części i cofanie nie mogą niszczyć oryginałów. Eksport części lub całości do USDZ nie zastępuje źródeł.
 
@@ -17,8 +19,6 @@ Odłączenie części i cofanie nie mogą niszczyć oryginałów. Eksport częś
 Z obrysu pomieszczenia (prostokąt, L, dowolny wielokąt z otworami) i wymiaru deski albo kafelka kernel liczy dylatację, siatkę, docinki i zestawienie materiałów (BOM). Podgląd pokazuje cały układ podłogi. Aplikacja natywna przyjmuje ręcznie prostokąt albo importuje powierzchnie z USDZ.
 
 Uproszczony podgląd 2D/3D korzysta z elementów `LayoutPlan`. Kolorystyka dąb/orzech lub neutralna kamienna nie odwzorowuje konkretnego produktu. Podgląd nie renderuje skanu RoomPlan w tle i nie podnosi dokładności pomiarów. Wizualizacja, geometria, BOM i koszt muszą dotyczyć tego samego wariantu; dokładność ilości nie może przekraczać dokładności źródłowych pomiarów.
-
-Przed obliczeniem zakresu odrzucane są pary powierzchni o dodatnim polu przecięcia we wspólnych współrzędnych; otwory zmniejszają liczone przecięcie, wspólna krawędź przechodzi, a powierzchnie różnych kondygnacji mogą się nakładać w rzucie. Dla nieprostokątnej geometrii porównanie jest ostrożne: odrzucenie opiera się o pola ograniczające, a błąd oznacza pomiar przybliżony.
 
 ## Granica bezpieczeństwa
 
