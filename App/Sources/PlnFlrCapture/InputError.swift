@@ -12,6 +12,18 @@ enum PlanningScopeError: LocalizedError {
     }
 }
 
+enum PlanningConflictError: LocalizedError {
+    case overlappingRooms(first: String, second: String, overlapMm2: Int, approximate: Bool)
+
+    var errorDescription: String? {
+        switch self {
+        case .overlappingRooms(let first, let second, let overlapMm2, let approximate):
+            let note = approximate ? "Szacunek z zarysu zewnętrznego." : ""
+            return "Pokoi „\(first)” i „\(second)” przecinają się na \(approximateArea(overlapMm2)) w tych samych współrzędnych. Przesuń pokoje albo przypisz je do różnych kondygnacji. \(note)"
+        }
+    }
+}
+
 enum ManualRoomError: Error {
     case invalidDimensions
 }
