@@ -93,8 +93,7 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
 
         var state: Workspace.Project.State {
             var state = Workspace.Project.State(id: id, name: name, scans: scans.map { .init(id: $0.id, label: $0.label, rooms: $0.rooms, roomPlanJSON: $0.roomPlanJSON, roomPlanStructure: $0.roomPlanStructure, sourceUsdz: $0.sourceUsdz, transform: $0.transform) },
-                  floors: floors.map(\.state), selectedFloorIDs: selectedFloorIDs,
-                  storeys: storeys,
+                  floors: floors.map(\.state), storeys: storeys, selectedFloorIDs: selectedFloorIDs,
                   splitAtM: splitAtM, splitAxis: splitAxis, geometryCorrections: geometryCorrections,
                   undoneGeometryCorrectionIDs: undoneGeometryCorrectionIDs,
                   scanPlacements: scanPlacements, undoneScanPlacementIDs: undoneScanPlacementIDs,
