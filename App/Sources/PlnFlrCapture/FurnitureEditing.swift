@@ -130,18 +130,11 @@ public enum FurnitureEditing {
 
     public static func validate(furniture: [FurnitureItem], edits: [FurnitureEdit], undoneIDs: [UUID]) throws {
         guard Set(furniture.map(\.id)).count == furniture.count else { throw FurnitureEditingError.invalid }
-        for item in furniture + edits.map(\.before) + edits.map(\.after) {
-            guard !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  [item.size.xMm, item.size.yMm, item.size.zMm].allSatisfy({ (1...maximumMm).contains($0) }),
-                  item.yawDegrees == normalizeYaw(item.yawDegrees) else { throw FurnitureEditingError.invalid }
-        }
         guard Set(edits.map(\.id)).count == edits.count else { throw FurnitureEditingError.invalid }
         for edit in edits {
             guard edit.before.id == edit.itemID,
                   edit.after.id == edit.itemID,
-                  edit.before != edit.after,
-                  normalizeYaw(edit.before.yawDegrees) == edit.before.yawDegrees,
-                  normalizeYaw(edit.after.yawDegrees) == edit.after.yawDegrees else { throw FurnitureEditingError.invalid }
+                  edit.before != edit.after else { throw FurnitureEditingError.invalid }
         }
         guard Set(undoneIDs).isSubset(of: Set(edits.map(\.id))) else { throw FurnitureEditingError.invalid }
     }
