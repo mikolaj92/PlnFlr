@@ -235,8 +235,8 @@ import Testing
     let upperStorey = UUID(uuidString: "00000000-0000-0000-0000-000000000006")!; let otherStorey = UUID(uuidString: "00000000-0000-0000-0000-000000000007")!
     let separated = Workspace.State(projects: [.init(id: projectID, name: "Projekt 1", floors: [Workspace.Floor.State(id: leftID, name: "Salon A", room: left, storeyID: upperStorey), Workspace.Floor.State(id: rightID, name: "Salon B", room: right, storeyID: otherStorey)], selectedFloorIDs: [leftID, rightID])], selectedProjectID: projectID)
     let rejected = await TestStoreActor(initialState: separated) { Workspace() }
-    await rejected.send(.joinSelectedButtonTapped) { }
-    #expect(await rejected.projects[0].floors.map(\.storeyID) == [upperStorey, otherStorey] && await rejected.projects[0].geometryCorrections.isEmpty && await rejected.projects[0].selectedFloorIDs == [leftID, rightID])
+    await rejected.send(.joinSelectedButtonTapped) { $0 }; let storeyIDs = await rejected.projects[0].floors.map(\.storeyID); let correctionsEmpty = await rejected.projects[0].geometryCorrections.isEmpty; let selectedIDs = await rejected.projects[0].selectedFloorIDs
+    #expect(storeyIDs == [upperStorey, otherStorey] && correctionsEmpty && selectedIDs == [leftID, rightID])
 }
 
 @Test func layButtonTappedUsesFloorGeometry() async throws {
