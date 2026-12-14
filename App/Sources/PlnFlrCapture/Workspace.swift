@@ -2,11 +2,24 @@ import ComposableArchitecture2
 import Foundation
 import PlnFlrLayout
 
+public struct Storey: Codable, Equatable, Sendable, Identifiable {
+    public let id: UUID
+    public var name: String
+    public var heightMm: Int
+
+    public init(id: UUID, name: String, heightMm: Int) {
+        self.id = id
+        self.name = name
+        self.heightMm = heightMm
+    }
+}
+
 /// A durable snapshot of a floor before or after a user-initiated geometry operation.
 public struct FloorSnapshot: Codable, Equatable, Sendable {
     public let id: UUID
     public let name: String
     public let storey: String?
+    public let storeyID: UUID?
     public let room: Room
     public let thresholds: [Threshold]
     public let windows: [Opening]
@@ -23,6 +36,7 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
         id = state.id
         name = state.name
         storey = state.storey
+        storeyID = state.storeyID
         room = state.room
         thresholds = state.thresholds
         windows = state.windows
@@ -49,6 +63,7 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
             accessID: accessID
         )
         state.storey = storey
+        state.storeyID = storeyID
         state.material = material
         state.packSize = packSize
         state.groutMm = groutMm
@@ -305,6 +320,7 @@ public struct Workspace {
             public var id: UUID { floorID }
             public var name: String
             public var storey: String?
+            public var storeyID: UUID?
             public var plan: LayoutPlan?
             public var plankLengthM: String
             public var plankWidthM: String
@@ -367,6 +383,7 @@ public struct Workspace {
             public var undoneScanPlacementIDs: [UUID]
             public var floorVariants: [FloorVariant]
             public var undoneFloorVariantIDs: [UUID]
+            public var storeys: [Storey] = []
             public var walls: [WallSegment]
             public var utilities: [UtilityRoute]
             public var utilityError: String?
@@ -891,6 +908,8 @@ public struct Workspace {
                     second.copyMaterial(from: original)
                     first.storey = original.storey
                     second.storey = original.storey
+                    first.storeyID = original.storeyID
+                    second.storeyID = original.storeyID
                     let correction = GeometryCorrection(
                         id: uuid(),
                         operation: .split(axis: state.projects[index].splitAxis, atMm: atMm),
@@ -909,7 +928,7 @@ public struct Workspace {
                       state.projects[index].activeFloorVariant == nil else { return }
                 let selectedIDs = state.projects[index].selectedFloorIDs
                 let selected = state.projects[index].floors.filter { selectedIDs.contains($0.floorID) }
-                guard selected.count == 2 else { return }
+                guard selected.count == 2, selected[0].storeyID == selected[1].storeyID else { return }
                 do {
                     let joined = try joinRooms(selected[0].room, selected[1].room)
                     let inputs = selected.map(FloorSnapshot.init)
@@ -926,6 +945,7 @@ public struct Workspace {
                     )
                     item.copyMaterial(from: selected[0])
                     item.storey = selected[0].storey == selected[1].storey ? selected[0].storey : nil
+                    item.storeyID = selected[0].storeyID
                     let correction = GeometryCorrection(
                         id: uuid(),
                         operation: .join,

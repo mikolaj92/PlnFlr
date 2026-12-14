@@ -36,6 +36,7 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
         var undoneScanPlacementIDs: [UUID]
         var floorVariants: [FloorVariant]
         var undoneFloorVariantIDs: [UUID]
+        var storeys: [Storey]
         var walls: [WallSegment]
         var utilities: [UtilityRoute]
         var furniture: [FurnitureItem]
@@ -56,6 +57,7 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
             undoneScanPlacementIDs = state.undoneScanPlacementIDs
             floorVariants = state.floorVariants
             undoneFloorVariantIDs = state.undoneFloorVariantIDs
+            storeys = state.storeys
             walls = state.walls
             utilities = state.utilities
             furniture = state.furniture
@@ -63,7 +65,7 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case id, name, scans, floors, selectedFloorIDs, planningScope, splitAtM, splitAxis, geometryCorrections, undoneGeometryCorrectionIDs, scanPlacements, undoneScanPlacementIDs, floorVariants, undoneFloorVariantIDs, walls, utilities, furniture, parts
+            case id, name, scans, floors, selectedFloorIDs, planningScope, splitAtM, splitAxis, geometryCorrections, undoneGeometryCorrectionIDs, scanPlacements, undoneScanPlacementIDs, floorVariants, undoneFloorVariantIDs, storeys, walls, utilities, furniture, parts
         }
 
         public init(from decoder: Decoder) throws {
@@ -82,6 +84,7 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
             undoneScanPlacementIDs = try container.decodeIfPresent([UUID].self, forKey: .undoneScanPlacementIDs) ?? []
             floorVariants = try container.decodeIfPresent([FloorVariant].self, forKey: .floorVariants) ?? []
             undoneFloorVariantIDs = try container.decodeIfPresent([UUID].self, forKey: .undoneFloorVariantIDs) ?? []
+            storeys = try container.decodeIfPresent([Storey].self, forKey: .storeys) ?? []
             walls = try container.decodeIfPresent([WallSegment].self, forKey: .walls) ?? []
             utilities = try container.decodeIfPresent([UtilityRoute].self, forKey: .utilities) ?? []
             furniture = try container.decodeIfPresent([FurnitureItem].self, forKey: .furniture) ?? []
@@ -97,6 +100,7 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
                   floorVariants: floorVariants, undoneFloorVariantIDs: undoneFloorVariantIDs,
                   walls: walls, utilities: utilities, furniture: furniture, parts: parts)
             state.planningScope = planningScope
+            state.storeys = storeys
             return state
         }
     }
@@ -144,6 +148,7 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
         var id: UUID
         var name: String
         var storey: String?
+        var storeyID: UUID?
         var room: Room
         var thresholds: [Threshold]
         var windows: [Opening]
@@ -160,6 +165,7 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
             id = state.id
             name = state.name
             storey = state.storey
+            storeyID = state.storeyID
             room = state.room
             thresholds = state.thresholds
             windows = state.windows
@@ -173,6 +179,7 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
             var state = Workspace.Floor.State(id: id, name: name, room: room, thresholds: thresholds, windows: windows,
                   expansionMm: expansionMm, plankLengthM: plankLengthM, plankWidthM: plankWidthM, accessID: accessID)
             state.storey = storey
+            state.storeyID = storeyID
             state.material = material
             state.packSize = packSize
             state.groutMm = groutMm
@@ -204,6 +211,7 @@ public struct WorkspaceStorage: Sendable {
     static func validate(_ archive: WorkspaceArchive) throws {
         for project in archive.projects {
             guard Set(project.floors.map(\.id)).count == project.floors.count else { throw MaterialInputError.invalid }
+            guard Set(project.storeys.map(\.id)).count == project.storeys.count else { throw MaterialInputError.invalid }
             let active = project.floorVariants.filter { $0.before != nil && !project.undoneFloorVariantIDs.contains($0.id) }
             guard active.count <= 1 else { throw MaterialInputError.invalid }
             for variant in project.floorVariants where variant.before != nil {
@@ -223,6 +231,15 @@ public struct WorkspaceStorage: Sendable {
             }
             for floor in project.floors {
                 try validateRoom(outer: floor.room.outer.vertices, holes: floor.room.holes.map(\.vertices))
+            }
+            let storeyIDs = Set(project.storeys.map(\.id))
+            var referencedStoreyIDs: [UUID?] = project.floors.map(\.storeyID)
+            let correctionSnapshots: [FloorSnapshot] = project.geometryCorrections.flatMap { $0.before + $0.after }
+            referencedStoreyIDs += correctionSnapshots.map(\.storeyID)
+            let variantSnapshots: [FloorSnapshot] = project.floorVariants.flatMap { ($0.before ?? []) + ($0.inputs ?? []) }
+            referencedStoreyIDs += variantSnapshots.map(\.storeyID)
+            guard referencedStoreyIDs.compactMap({ $0 }).allSatisfy({ storeyIDs.contains($0) }) else {
+                throw MaterialInputError.invalid
             }
         }
     }
