@@ -96,7 +96,7 @@ extension Workspace.State {
             try projects[p].validatePlanningConflicts(floors)
             let plans = try floors.map { try $0.makePlan() }
             commitPlans(plans, floors: floors, projectIndex: p)
-        } catch is PlanningConflictError {
+        } catch let error as PlanningConflictError {
             projects[p].error = error.localizedDescription
         } catch {
             if isScopePlanning || ids.count != 1 { projects[p].error = error.localizedDescription }
