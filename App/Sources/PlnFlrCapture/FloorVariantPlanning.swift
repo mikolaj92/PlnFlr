@@ -29,25 +29,9 @@ extension Workspace.Project.State {
         return try floorsForPlanning(ids)
     }
 
-    func validatePlanningConflicts(_ floors: [Workspace.Floor.State]) throws {
-        guard floors.count > 1 else { return }
-        for i in floors.indices {
-            for j in (i + 1)..<floors.count {
-                let left = floors[i]
-                let right = floors[j]
-                if let leftStorey = left.storeyID, let rightStorey = right.storeyID,
-                   leftStorey != rightStorey { continue }
-                let overlap = footprintOverlap(left.room, right.room)
-                guard overlap.areaMm2 == 0 else {
-                    throw PlanningConflictError.overlappingSurfaces(approximate: overlap.isApproximate)
-                }
-            }
-        }
-    }
-
     var planningScopeMessage: String? {
         do {
-            try validatePlanningConflicts(try resolvePlanningScope())
+            _ = try resolvePlanningScope()
             return selectedPlans == nil ? "Brak aktualnego wyniku dla zakresu. Wybierz Policz zakres." : nil
         } catch {
             return error.localizedDescription
@@ -88,7 +72,6 @@ extension Workspace.State {
         guard let p = projects.firstIndex(where: { $0.id == projectID }) else { return }
         do {
             let floors = try projects[p].floorsForPlanning(ids)
-            try projects[p].validatePlanningConflicts(floors)
             guard canPlan(floors) else {
                 isPaywallPresented = true
                 return

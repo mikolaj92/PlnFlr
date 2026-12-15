@@ -51,22 +51,6 @@ public func normalizeRing(_ outer: [Vertex]) -> [Vertex] {
     return points
 }
 
-func isConvex(_ vertices: [Vertex]) -> Bool {
-    let points = normalizeRing(vertices)
-    guard points.count >= 3 else { return false }
-    var sign = 0
-    for i in points.indices {
-        let a = points[i]
-        let b = points[(i + 1) % points.count]
-        let c = points[(i + 2) % points.count]
-        let cross = (b.xMm - a.xMm) * (c.yMm - a.yMm) - (b.yMm - a.yMm) * (c.xMm - a.xMm)
-        guard cross != 0 else { continue }
-        let turn = cross > 0 ? 1 : -1
-        if sign == 0 { sign = turn } else if turn != sign { return false }
-    }
-    return true
-}
-
 func isOrthogonal(_ vertices: [Vertex]) -> Bool {
     let points = clean(vertices)
     guard points.count >= 3 else { return false }
