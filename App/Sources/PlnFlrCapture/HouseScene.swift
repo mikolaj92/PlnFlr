@@ -100,9 +100,7 @@ public struct FurnitureItem: Codable, Equatable, Sendable, Identifiable {
     public var state: RecordState
     public var hidden: Bool
     public var provenance: String?
-    public var roomID: UUID?
-    public var yawDegrees: Int
-    public init(id: UUID, name: String, size: ScenePoint, origin: ScenePoint, state: RecordState, hidden: Bool = false, provenance: String? = nil, roomID: UUID? = nil, yawDegrees: Int = 0) {
+    public init(id: UUID, name: String, size: ScenePoint, origin: ScenePoint, state: RecordState, hidden: Bool = false, provenance: String? = nil) {
         self.id = id
         self.name = name
         self.size = size
@@ -110,30 +108,6 @@ public struct FurnitureItem: Codable, Equatable, Sendable, Identifiable {
         self.state = state
         self.hidden = hidden
         self.provenance = provenance
-        self.roomID = roomID
-        self.yawDegrees = Self.normalizedYaw(yawDegrees)
-    }
-
-    public static func normalizedYaw(_ degrees: Int) -> Int {
-        let remainder = degrees % 360
-        return remainder < 0 ? remainder + 360 : remainder
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case id, name, size, origin, state, hidden, provenance, roomID, yawDegrees
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(UUID.self, forKey: .id)
-        name = try container.decode(String.self, forKey: .name)
-        size = try container.decode(ScenePoint.self, forKey: .size)
-        origin = try container.decode(ScenePoint.self, forKey: .origin)
-        state = try container.decode(RecordState.self, forKey: .state)
-        hidden = try container.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
-        provenance = try container.decodeIfPresent(String.self, forKey: .provenance)
-        roomID = try container.decodeIfPresent(UUID.self, forKey: .roomID)
-        yawDegrees = Self.normalizedYaw(try container.decodeIfPresent(Int.self, forKey: .yawDegrees) ?? 0)
     }
 }
 
@@ -520,7 +494,6 @@ public enum HouseScene {
             let node = SCNNode(geometry: SCNBox(width: Double(item.size.xMm) / 1000, height: Double(item.size.zMm) / 1000, length: Double(item.size.yMm) / 1000, chamferRadius: 0))
             node.name = "furniture.\(item.id.uuidString)"
             node.position = SCNVector3(Double(item.origin.xMm) / 1000, Double(item.origin.zMm) / 1000, Double(item.origin.yMm) / 1000)
-            node.eulerAngles = SCNVector3(0, Double(item.yawDegrees % 360) * .pi / 180, 0)
             scene.rootNode.addChildNode(node)
         }
     }
