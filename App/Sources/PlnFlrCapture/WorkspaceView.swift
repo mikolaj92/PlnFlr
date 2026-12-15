@@ -157,7 +157,8 @@ public struct WorkspaceView: View {
                             FloorView(store: floor,
                                       locked: !store.hasPro && store.freeRoomID != nil && store.freeRoomID != floor.accessID,
                                       editable: project.activeFloorVariant?.floorIDs.contains(floor.floorID) == true,
-                                      resultIsCurrent: project.selectedPlans != nil) {
+                                      resultIsCurrent: project.selectedPlans != nil,
+                                      storeys: projectStore.storeys) {
                                 store.send(.planSelectedFloorsButtonTapped(project.id))
                             }
                         }
@@ -840,12 +841,14 @@ public struct FloorView: View {
     public var editable: Bool
     public var onPlan: () -> Void
     public var resultIsCurrent: Bool
+    public var storeys: [Workspace.Storey]
 
-    public init(store: StoreOf<Workspace.Floor>, locked: Bool = false, editable: Bool = true, resultIsCurrent: Bool = true, onPlan: @escaping () -> Void) {
+    public init(store: StoreOf<Workspace.Floor>, locked: Bool = false, editable: Bool = true, resultIsCurrent: Bool = true, storeys: [Workspace.Storey] = [], onPlan: @escaping () -> Void) {
         self.store = store
         self.locked = locked
         self.editable = editable
         self.resultIsCurrent = resultIsCurrent
+        self.storeys = storeys
         self.onPlan = onPlan
     }
 
@@ -859,6 +862,15 @@ public struct FloorView: View {
                     $store.storey.wrappedValue = name.isEmpty ? nil : name
                 }
             ))
+            if !storeys.isEmpty {
+                Picker("Przypisanie do kondygnacji", selection: $store.storeyID) {
+                    Text("Nieprzypisany").tag(UUID?.none)
+                    ForEach(storeys) { storey in
+                        Text(storey.name).tag(UUID?.some(storey.id))
+                    }
+                }
+                .disabled(!editable || locked)
+            }
             Text(editable ? "Wariant podłogi" : "Stan obecny — utwórz wariant przed edycją materiału").font(.headline)
             Text("Ilości są szacunkiem zależnym od geometrii i wymiarów. Kolor podglądu nie oznacza produktu ani ceny.")
                 .font(.caption).foregroundStyle(.secondary)

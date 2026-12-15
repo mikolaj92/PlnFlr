@@ -47,7 +47,7 @@ extension Workspace.Project.State {
 
     var planningScopeMessage: String? {
         do {
-            _ = try resolvePlanningScope()
+            try validatePlanningConflicts(try resolvePlanningScope())
             return selectedPlans == nil ? "Brak aktualnego wyniku dla zakresu. Wybierz Policz zakres." : nil
         } catch {
             return error.localizedDescription
