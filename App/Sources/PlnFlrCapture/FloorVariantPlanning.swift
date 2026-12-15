@@ -29,6 +29,23 @@ extension Workspace.Project.State {
         return try floorsForPlanning(ids)
     }
 
+    func validatePlanningConflicts() throws {
+        try validatePlanningConflicts(try resolvePlanningScope())
+    }
+
+    func validatePlanningConflicts(_ floors: [Workspace.Floor.State]) throws {
+        for i in floors.indices {
+            for j in floors.indices where j > i {
+                let one = floors[i]
+                let two = floors[j]
+                if let left = one.storeyID, let right = two.storeyID, left != right { continue }
+                let overlap = footprintOverlap(one.room, two.room)
+                guard overlap.areaMm2 > 0 else { continue }
+                throw PlanningConflictError.overlap(one.name, two.name, overlap.isApproximate)
+            }
+        }
+    }
+
     var planningScopeMessage: String? {
         do {
             _ = try resolvePlanningScope()
@@ -76,8 +93,11 @@ extension Workspace.State {
                 isPaywallPresented = true
                 return
             }
+            try projects[p].validatePlanningConflicts(floors)
             let plans = try floors.map { try $0.makePlan() }
             commitPlans(plans, floors: floors, projectIndex: p)
+        } catch is PlanningConflictError {
+            projects[p].error = error.localizedDescription
         } catch {
             if isScopePlanning || ids.count != 1 { projects[p].error = error.localizedDescription }
             for f in projects[p].floors.indices where ids.contains(projects[p].floors[f].id) {

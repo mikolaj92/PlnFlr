@@ -127,6 +127,65 @@ func orthogonalRects(_ vertices: [Vertex]) -> [AABB] {
     return rects
 }
 
+public struct FootprintOverlap: Equatable, Sendable {
+    public var areaMm2: Int
+    public var isApproximate: Bool
+
+    public init(areaMm2: Int, isApproximate: Bool) {
+        self.areaMm2 = areaMm2
+        self.isApproximate = isApproximate
+    }
+}
+
+public func footprintOverlap(_ a: Room, _ b: Room) -> FootprintOverlap {
+    let left = footprintCells(a)
+    let right = footprintCells(b)
+    guard let boundsA = boundingBox(a.outer.vertices), let boundsB = boundingBox(b.outer.vertices),
+          boundsA.intersection(boundsB) != nil else {
+        return FootprintOverlap(areaMm2: 0, isApproximate: false)
+    }
+    guard !left.approximate, !right.approximate else {
+        guard let hit = boundsA.intersection(boundsB) else {
+            return FootprintOverlap(areaMm2: 0, isApproximate: true)
+        }
+        return FootprintOverlap(areaMm2: hit.width * hit.height, isApproximate: true)
+    }
+    var area = 0
+    for one in left.cells {
+        for two in right.cells {
+            guard let cell = one.intersection(two) else { continue }
+            area += cell.width * cell.height
+        }
+    }
+    return FootprintOverlap(areaMm2: area, isApproximate: false)
+}
+
+private func footprintCells(_ room: Room) -> (cells: [AABB], approximate: Bool) {
+    guard isOrthogonal(room.outer.vertices) else {
+        guard let box = boundingBox(room.outer.vertices) else { return ([], true) }
+        return ([box], true)
+    }
+    var cells = orthogonalRects(room.outer.vertices)
+    for hole in room.holes {
+        let cuts = orthogonalRects(hole.vertices)
+        guard !cuts.isEmpty else { return ([], true) }
+        cells = cells.flatMap { cell in
+            cuts.reduce(into: [cell]) { parts, cut in
+                parts = parts.flatMap { $0.subtracting(cut) }
+            }
+        }
+    }
+    return (cells, false)
+}
+
+private func boundingBox(_ vertices: [Vertex]) -> AABB? {
+    let xs = vertices.map(\.xMm)
+    let ys = vertices.map(\.yMm)
+    guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max(),
+          maxX > minX, maxY > minY else { return nil }
+    return AABB(minX: minX, minY: minY, maxX: maxX, maxY: maxY)
+}
+
 public func validateRoom(outer: [Vertex], holes: [[Vertex]]) throws {
     let path = clean(outer)
     guard path.count >= 3 else { throw LayoutError.ringNeedsThreeVertices }

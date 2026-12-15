@@ -12,6 +12,18 @@ enum PlanningScopeError: LocalizedError {
     }
 }
 
+enum PlanningConflictError: LocalizedError {
+    case overlap(String, String, Bool)
+
+    var errorDescription: String? {
+        switch self {
+        case .overlap(let first, let second, let isApproximate):
+            let figure = isApproximate ? " wielkość nakładania to przybliżenie z obrysu zewnętrznego." : ""
+            return "Powierzchnie \(first) i \(second) nakładają się w rzucie na tej samej kondygnacji. Zakres ich nie obejmuje; policz każdą powierzchnię osobno.\(figure)"
+        }
+    }
+}
+
 enum ManualRoomError: Error {
     case invalidDimensions
 }
