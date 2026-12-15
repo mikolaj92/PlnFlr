@@ -100,7 +100,10 @@ public struct FurnitureItem: Codable, Equatable, Sendable, Identifiable {
     public var state: RecordState
     public var hidden: Bool
     public var provenance: String?
-    public init(id: UUID, name: String, size: ScenePoint, origin: ScenePoint, state: RecordState, hidden: Bool = false, provenance: String? = nil) {
+    public var yawDegrees: Int
+    public var roomID: UUID?
+
+    public init(id: UUID, name: String, size: ScenePoint, origin: ScenePoint, state: RecordState, hidden: Bool = false, provenance: String? = nil, yawDegrees: Int = 0, roomID: UUID? = nil) {
         self.id = id
         self.name = name
         self.size = size
@@ -108,6 +111,25 @@ public struct FurnitureItem: Codable, Equatable, Sendable, Identifiable {
         self.state = state
         self.hidden = hidden
         self.provenance = provenance
+        self.yawDegrees = FurnitureRotation.normalized(yawDegrees)
+        self.roomID = roomID
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, size, origin, state, hidden, provenance, yawDegrees, roomID
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        size = try values.decode(ScenePoint.self, forKey: .size)
+        origin = try values.decode(ScenePoint.self, forKey: .origin)
+        state = try values.decode(RecordState.self, forKey: .state)
+        hidden = try values.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
+        provenance = try values.decodeIfPresent(String.self, forKey: .provenance)
+        yawDegrees = FurnitureRotation.normalized(try values.decodeIfPresent(Int.self, forKey: .yawDegrees) ?? 0)
+        roomID = try values.decodeIfPresent(UUID.self, forKey: .roomID)
     }
 }
 
@@ -494,6 +516,7 @@ public enum HouseScene {
             let node = SCNNode(geometry: SCNBox(width: Double(item.size.xMm) / 1000, height: Double(item.size.zMm) / 1000, length: Double(item.size.yMm) / 1000, chamferRadius: 0))
             node.name = "furniture.\(item.id.uuidString)"
             node.position = SCNVector3(Double(item.origin.xMm) / 1000, Double(item.origin.zMm) / 1000, Double(item.origin.yMm) / 1000)
+            node.simdOrientation = simd_quatf(angle: -Float(Double(FurnitureRotation.normalized(item.yawDegrees)) * .pi / 180), axis: SIMD3<Float>(0, 1, 0))
             scene.rootNode.addChildNode(node)
         }
     }
