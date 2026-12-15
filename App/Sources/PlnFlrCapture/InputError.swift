@@ -12,6 +12,18 @@ enum PlanningScopeError: LocalizedError {
     }
 }
 
+enum PlanningConflictError: LocalizedError {
+    case overlap(String, String, Int, Bool)
+
+    var errorDescription: String? {
+        switch self {
+        case .overlap(let first, let second, let areaMm2, let approximate):
+            let figure = approximate ? "szacunek \(approximateArea(areaMm2))" : approximateArea(areaMm2)
+            return "Pokoje \(first) i \(second) nakładają się w rzucie (\(figure)). Rozdziel geometrię albo przypisz je do różnych kondygnacji."
+        }
+    }
+}
+
 enum ManualRoomError: Error {
     case invalidDimensions
 }

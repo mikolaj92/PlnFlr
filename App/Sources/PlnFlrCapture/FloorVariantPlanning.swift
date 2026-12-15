@@ -76,6 +76,12 @@ extension Workspace.State {
                 isPaywallPresented = true
                 return
             }
+            do {
+                try validatePlanningConflicts(floors)
+            } catch {
+                projects[p].error = error.localizedDescription
+                return
+            }
             let plans = try floors.map { try $0.makePlan() }
             commitPlans(plans, floors: floors, projectIndex: p)
         } catch {
@@ -110,6 +116,19 @@ extension Workspace.State {
                     projects[p].floorVariants[index].inputs = floors.map(FloorSnapshot.init)
                 }
             }
+        }
+    }
+}
+
+func validatePlanningConflicts(_ floors: [Workspace.Floor.State]) throws {
+    for i in floors.indices {
+        for j in floors.index(after: i)..<floors.endIndex {
+            let first = floors[i]
+            let second = floors[j]
+            if let firstStorey = first.storeyID, let secondStorey = second.storeyID, firstStorey != secondStorey { continue }
+            let overlap = footprintOverlap(first.room, second.room)
+            guard overlap.areaMm2 > 0 else { continue }
+            throw PlanningConflictError.overlap(first.name, second.name, overlap.areaMm2, overlap.isApproximate)
         }
     }
 }
