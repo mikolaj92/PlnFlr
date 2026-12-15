@@ -108,6 +108,7 @@ public struct WorkspaceView: View {
                     UtilitiesView(store: projectStore)
                     DrillCheckView(routes: project.utilities)
                         .id(project.projectID)
+                    FurnitureView(store: projectStore)
                     if !project.scans.isEmpty || !project.furniture.isEmpty {
                         ScanSceneView(scans: project.scans, furniture: project.furniture)
                         RoomPlanSourceListView(scans: project.scans)
@@ -245,6 +246,166 @@ private struct UtilitiesView: View {
         }
         .sheet(item: $draft) { value in
             UtilityRouteEditor(store: store, draft: value)
+        }
+    }
+}
+
+private struct FurnitureView: View {
+    @Bindable var store: StoreOf<Workspace.Project>
+    @State private var moving: FurnitureItem?
+    @State private var name = ""
+    @State private var sizeX = "1000"
+    @State private var sizeY = "600"
+    @State private var sizeZ = "800"
+    @State private var originX = "0"
+    @State private var originY = "0"
+    @State private var originZ = "0"
+    @State private var yaw = "0"
+    @State private var state: RecordState?
+    @State private var provenance = ""
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Meble i wyposażenie").font(.headline)
+            if store.furniture.isEmpty {
+                Text("Brak zapisanych mebli.")
+            } else {
+                ForEach(store.furniture) { item in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.name).font(.headline)
+                        Text(item.hidden ? "Mebel ukryty" : "Mebel widoczny")
+                        Text("Pozycja: X \(item.origin.xMm), Y \(item.origin.yMm), Z \(item.origin.zMm) mm · obrót \(item.yawDegrees)°")
+                        Text("Wymiary: \(item.size.xMm) × \(item.size.yMm) × \(item.size.zMm) mm")
+                        Text(item.state == .existing ? "Stan: istniejący" : "Stan: planowany")
+                        Text("Pochodzenie: \(item.provenance.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? "niezapisane w modelu")")
+                        Button("Przesuń mebel: \(item.name)") { moving = item }
+                        if !item.hidden {
+                            Button("Ukryj mebel: \(item.name)") { store.send(.hideFurniture(item.id)) }
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            if store.undoableFurnitureEdit != nil {
+                Button("Cofnij ostatnią zmianę mebla") { store.send(.undoLastFurnitureEditButtonTapped) }
+                    .accessibilityIdentifier("undoFurnitureEdit")
+            }
+            DisclosureGroup("Dodaj mebel") {
+                VStack(alignment: .leading, spacing: 12) {
+                    field("Nazwa", text: $name)
+                    field("Szerokość X (mm)", text: $sizeX)
+                    field("Głębokość Y (mm)", text: $sizeY)
+                    field("Wysokość Z (mm)", text: $sizeZ)
+                    field("Pozycja X (mm)", text: $originX)
+                    field("Pozycja Y (mm)", text: $originY)
+                    field("Pozycja Z (mm)", text: $originZ)
+                    field("Obrót (°)", text: $yaw)
+                    Picker("Stan", selection: $state) {
+                        Text("Wybierz stan").tag(Optional<RecordState>.none)
+                        ForEach(RecordState.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
+                    }
+                    field("Pochodzenie (opcjonalnie)", text: $provenance)
+                    Button("Dodaj mebel") { add() }
+                }
+            }
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+            }
+            if let message = store.error {
+                Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+            }
+            Text("Mebel leży na tej samej mapie co skan. Zmiana mebla nie rusza skanu, instalacji ani zestawienia materiału podłogi.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .sheet(item: $moving) { item in FurnitureMover(store: store, item: item) }
+    }
+
+    private func add() {
+        guard let x = Int(sizeX), let y = Int(sizeY), let z = Int(sizeZ),
+              let ox = Int(originX), let oy = Int(originY), let oz = Int(originZ),
+              let degrees = Int(yaw) else {
+            error = "Wpisz liczby całkowite: wymiary i pozycję w milimetrach, obrót w stopniach."
+            return
+        }
+        error = nil
+        store.send(.addFurniture(FurnitureDraft(
+            name: name,
+            sizeMm: ScenePoint(xMm: x, yMm: y, zMm: z),
+            originMm: ScenePoint(xMm: ox, yMm: oy, zMm: oz),
+            yawDegrees: degrees,
+            state: state,
+            provenance: provenance
+        )))
+    }
+
+    private func field(_ title: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading) {
+            Text(title)
+            TextField(title, text: text)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel(title)
+        }
+    }
+}
+
+private struct FurnitureMover: View {
+    @Bindable var store: StoreOf<Workspace.Project>
+    let item: FurnitureItem
+    @State private var xMm: String
+    @State private var yMm: String
+    @State private var zMm: String
+    @State private var yaw: String
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    init(store: StoreOf<Workspace.Project>, item: FurnitureItem) {
+        self.store = store
+        self.item = item
+        _xMm = State(initialValue: String(item.origin.xMm))
+        _yMm = State(initialValue: String(item.origin.yMm))
+        _zMm = State(initialValue: String(item.origin.zMm))
+        _yaw = State(initialValue: String(item.yawDegrees))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Text(item.name).font(.headline)
+                field("Pozycja X (mm)", text: $xMm)
+                field("Pozycja Y (mm)", text: $yMm)
+                field("Pozycja Z (mm)", text: $zMm)
+                field("Obrót (°)", text: $yaw)
+                Text("Pochodzenie mebla pozostaje zapisane.").font(.caption).foregroundStyle(.secondary)
+                if let error {
+                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                }
+            }
+            .navigationTitle("Przesuń mebel")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Zapisz") { save() } }
+            }
+        }
+        .frame(minWidth: 320, minHeight: 360)
+    }
+
+    private func save() {
+        guard let x = Int(xMm), let y = Int(yMm), let z = Int(zMm), let degrees = Int(yaw) else {
+            error = "Wpisz liczby całkowite: pozycję w milimetrach, obrót w stopniach."
+            return
+        }
+        error = nil
+        store.send(.moveFurniture(item.id, ScenePoint(xMm: x, yMm: y, zMm: z), degrees))
+        dismiss()
+    }
+
+    private func field(_ title: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading) {
+            Text(title)
+            TextField(title, text: text)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel(title)
         }
     }
 }

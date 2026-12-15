@@ -40,6 +40,8 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
         var walls: [WallSegment]
         var utilities: [UtilityRoute]
         var furniture: [FurnitureItem]
+        var furnitureEdits: [FurnitureEdit]
+        var undoneFurnitureEditIDs: [UUID]
         var parts: [ModelPart]
 
         init(_ state: Workspace.Project.State) {
@@ -61,11 +63,13 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
             walls = state.walls
             utilities = state.utilities
             furniture = state.furniture
+            furnitureEdits = state.furnitureEdits
+            undoneFurnitureEditIDs = state.undoneFurnitureEditIDs
             parts = state.parts
         }
 
         private enum CodingKeys: String, CodingKey {
-            case id, name, scans, floors, selectedFloorIDs, planningScope, splitAtM, splitAxis, geometryCorrections, undoneGeometryCorrectionIDs, scanPlacements, undoneScanPlacementIDs, floorVariants, undoneFloorVariantIDs, storeys, walls, utilities, furniture, parts
+            case id, name, scans, floors, selectedFloorIDs, planningScope, splitAtM, splitAxis, geometryCorrections, undoneGeometryCorrectionIDs, scanPlacements, undoneScanPlacementIDs, floorVariants, undoneFloorVariantIDs, storeys, walls, utilities, furniture, furnitureEdits, undoneFurnitureEditIDs, parts
         }
 
         public init(from decoder: Decoder) throws {
@@ -88,6 +92,8 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
             walls = try container.decodeIfPresent([WallSegment].self, forKey: .walls) ?? []
             utilities = try container.decodeIfPresent([UtilityRoute].self, forKey: .utilities) ?? []
             furniture = try container.decodeIfPresent([FurnitureItem].self, forKey: .furniture) ?? []
+            furnitureEdits = try container.decodeIfPresent([FurnitureEdit].self, forKey: .furnitureEdits) ?? []
+            undoneFurnitureEditIDs = try container.decodeIfPresent([UUID].self, forKey: .undoneFurnitureEditIDs) ?? []
             parts = try container.decodeIfPresent([ModelPart].self, forKey: .parts) ?? []
         }
 
@@ -98,7 +104,8 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
                   undoneGeometryCorrectionIDs: undoneGeometryCorrectionIDs,
                   scanPlacements: scanPlacements, undoneScanPlacementIDs: undoneScanPlacementIDs,
                   floorVariants: floorVariants, undoneFloorVariantIDs: undoneFloorVariantIDs,
-                  walls: walls, utilities: utilities, furniture: furniture, parts: parts)
+                  walls: walls, utilities: utilities, furniture: furniture, furnitureEdits: furnitureEdits,
+                  undoneFurnitureEditIDs: undoneFurnitureEditIDs, parts: parts)
             state.planningScope = planningScope
             state.storeys = storeys
             return state
@@ -212,6 +219,16 @@ public struct WorkspaceStorage: Sendable {
         for project in archive.projects {
             guard Set(project.floors.map(\.id)).count == project.floors.count else { throw MaterialInputError.invalid }
             guard Set(project.storeys.map(\.id)).count == project.storeys.count else { throw MaterialInputError.invalid }
+            guard Set(project.furniture.map(\.id)).count == project.furniture.count else { throw MaterialInputError.invalid }
+            guard Set(project.furnitureEdits.map(\.id)).count == project.furnitureEdits.count else { throw MaterialInputError.invalid }
+            for edit in project.furnitureEdits {
+                guard edit.itemID == edit.before.id, edit.itemID == edit.after.id, edit.before != edit.after else {
+                    throw MaterialInputError.invalid
+                }
+            }
+            guard Set(project.undoneFurnitureEditIDs).isSubset(of: Set(project.furnitureEdits.map(\.id))) else {
+                throw MaterialInputError.invalid
+            }
             let active = project.floorVariants.filter { $0.before != nil && !project.undoneFloorVariantIDs.contains($0.id) }
             guard active.count <= 1 else { throw MaterialInputError.invalid }
             for variant in project.floorVariants where variant.before != nil {

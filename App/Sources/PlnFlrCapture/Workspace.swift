@@ -388,6 +388,8 @@ public struct Workspace {
             public var utilities: [UtilityRoute]
             public var utilityError: String?
             public var furniture: [FurnitureItem]
+            public var furnitureEdits: [FurnitureEdit]
+            public var undoneFurnitureEditIDs: [UUID]
             public var parts: [ModelPart]
             public var id: UUID { projectID }
             public var name: String
@@ -418,6 +420,8 @@ public struct Workspace {
                 walls: [WallSegment] = [],
                 utilities: [UtilityRoute] = [],
                 furniture: [FurnitureItem] = [],
+                furnitureEdits: [FurnitureEdit] = [],
+                undoneFurnitureEditIDs: [UUID] = [],
                 parts: [ModelPart] = []
             ) {
                 self.error = error
@@ -431,6 +435,8 @@ public struct Workspace {
                 self.walls = walls
                 self.utilities = utilities
                 self.furniture = furniture
+                self.furnitureEdits = furnitureEdits
+                self.undoneFurnitureEditIDs = undoneFurnitureEditIDs
                 self.parts = parts
                 self.name = name
                 self.projectID = id
@@ -451,6 +457,10 @@ public struct Workspace {
             case detachPart(UUID)
             case saveUtility(UtilityRouteDraft)
             case undoLastPartButtonTapped
+            case addFurniture(FurnitureDraft)
+            case moveFurniture(UUID, ScenePoint, Int)
+            case hideFurniture(UUID)
+            case undoLastFurnitureEditButtonTapped
         }
 
         @FeatureEnvironment(\.uuid) var uuid
@@ -503,6 +513,26 @@ public struct Workspace {
                     }
                 case .detachPart(let id):
                     state.detachPart(id)
+                case .addFurniture(let draft):
+                    do {
+                        try state.addFurniture(try draft.item(id: uuid()))
+                    } catch {
+                        state.error = error.localizedDescription
+                    }
+                case .moveFurniture(let id, let origin, let yawDegrees):
+                    do {
+                        try state.moveFurniture(id, origin: origin, yawDegrees: yawDegrees)
+                    } catch {
+                        state.error = error.localizedDescription
+                    }
+                case .hideFurniture(let id):
+                    do {
+                        try state.hideFurniture(id)
+                    } catch {
+                        state.error = error.localizedDescription
+                    }
+                case .undoLastFurnitureEditButtonTapped:
+                    state.undoLastFurnitureEdit()
                 case .undoLastPartButtonTapped:
                     if let id = state.parts.last?.id { state.detachPart(id) }
                 case .scans:
