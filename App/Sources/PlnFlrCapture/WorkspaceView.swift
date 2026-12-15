@@ -105,12 +105,11 @@ public struct WorkspaceView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     ProjectHeaderView(store: projectStore)
-                    HouseMapView(store: projectStore)
-                    FurnitureView(store: projectStore)
                     UtilitiesView(store: projectStore)
                     DrillCheckView(routes: project.utilities)
                         .id(project.projectID)
-                    if !project.scans.isEmpty {
+                    if !project.scans.isEmpty || !project.furniture.isEmpty {
+                        ScanSceneView(scans: project.scans, furniture: project.furniture)
                         RoomPlanSourceListView(scans: project.scans)
                         if project.scans.count >= 2 {
                             Text("Skany pozostają osobne. Nakładające się ściany nie są automatycznie usuwane. Wycinanie duplikatów nie jest jeszcze dostępne.")
@@ -124,7 +123,7 @@ public struct WorkspaceView: View {
                         }
                         WelcomeView(store: store)
                     } else {
-                        HouseCanvas(floors: project.floors, selectedID: project.selectedFloorIDs.first)
+                        HouseCanvas(floors: (try? project.resolvePlanningScope()) ?? [], selectedID: project.selectedFloorIDs.first)
                             .frame(height: 220)
                             .padding()
                             .background(.quaternary, in: .rect(cornerRadius: 16))
@@ -136,24 +135,30 @@ public struct WorkspaceView: View {
                         }
                         HStack {
                             Button("Utwórz wariant podłogi") { store.send(.createFloorVariantButtonTapped(project.id)) }
-                                .disabled(project.activeFloorVariant != nil || project.selectedFloorIDs.isEmpty)
+                                .disabled(project.activeFloorVariant != nil || (try? project.resolvePlanningScope()) == nil)
                             Button("Policz zakres") { store.send(.planSelectedFloorsButtonTapped(project.id)) }
-                                .disabled(project.selectedFloorIDs.isEmpty)
+                                .disabled((try? project.resolvePlanningScope()) == nil)
                             if project.activeFloorVariant != nil {
                                 Button("Cofnij wariant podłogi") { projectStore.send(.undoLastFloorVariantButtonTapped) }
                             }
                         }
-                        Text("Zakres: \(project.selectedFloorIDs.count) powierzchni. \(FloorVariant.sumLabel). Bez optymalizacji odpadów między pokojami.")
+                        Text("Zakres: \((try? project.resolvePlanningScope())?.count ?? 0) powierzchni. \(FloorVariant.sumLabel). Bez optymalizacji odpadów między pokojami.")
                             .font(.caption).foregroundStyle(.secondary)
                         if let floors = project.selectedPlans {
                             Text("Netto \(approximateArea(floors.reduce(0) { $0 + ($1.plan?.bom.areaNetMm2 ?? 0) })) · materiał \(approximateArea(floors.reduce(0) { $0 + ($1.plan?.bom.areaBoughtMm2 ?? 0) }))")
                             Text("Elementy: \(floors.reduce(0) { $0 + ($1.plan?.bom.pieces ?? 0) }). Paczki i materiał osobno dla każdego pokoju.")
                         }
-                        ForEach(projectStore.scope(\.floors).filter { project.selectedFloorIDs.contains($0.floorID) }) { floor in
+                        if let message = project.planningScopeMessage {
+                            Text(message).accessibilityIdentifier("planningScopeStatus")
+                        }
+                        ForEach(projectStore.scope(\.floors).filter { floor in
+                            ((try? project.resolvePlanningScope()) ?? []).contains { $0.id == floor.floorID }
+                        }) { floor in
                             FloorView(store: floor,
                                       locked: !store.hasPro && store.freeRoomID != nil && store.freeRoomID != floor.accessID,
-                                      editable: project.activeFloorVariant?.floorIDs.contains(floor.floorID) == true) {
-                                store.send(.planFloorButtonTapped(project.id, floor.floorID))
+                                      editable: project.activeFloorVariant?.floorIDs.contains(floor.floorID) == true,
+                                      resultIsCurrent: project.selectedPlans != nil) {
+                                store.send(.planSelectedFloorsButtonTapped(project.id))
                             }
                         }
                         DisclosureGroup("Podział i łączenie powierzchni") {
@@ -204,142 +209,10 @@ private struct ProjectHeaderView: View {
     }
 }
 
-private struct HouseMapView: View {
-    @Bindable var store: StoreOf<Workspace.Project>
-    @State private var scene: SCNScene?
-    @State private var errors: [String] = []
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Mapa domu 3D").font(.headline)
-            Button("Cały dom") { $store.mapScope.wrappedValue = .house }
-            ForEach(Array(Set(store.floors.map { $0.storey ?? "Kondygnacja 1" })).sorted(), id: \.self) { name in
-                Button("Kondygnacja: \(name)") { $store.mapScope.wrappedValue = .storey(name) }
-            }
-            ForEach(store.floors) { floor in
-                Button("Pokój: \(floor.name)") { $store.mapScope.wrappedValue = .room(floor.id) }
-            }
-            Text(scopeLabel).font(.subheadline)
-            if let scene {
-                SceneView(scene: scene, pointOfView: scene.rootNode.childNode(withName: "utilities.camera", recursively: false),
-                          options: [.allowsCameraControl, .autoenablesDefaultLighting], preferredFramesPerSecond: 30)
-                    .frame(height: 360)
-                    .accessibilityLabel("Mapa domu ze skanami, pokojami, instalacjami i meblami. Przeciągnij, aby obrócić widok.")
-            }
-            Text("Wspólne współrzędne projektu. Nieprzypisane skany, ściany i instalacje są widoczne tylko w zakresie domu.")
-                .font(.caption).foregroundStyle(.secondary)
-            ForEach(errors, id: \.self) { message in
-                Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-            }
-        }
-        .onChange(of: WorkspaceArchive.ProjectRecord(store.state), initial: true) { _, _ in refresh() }
-        .onChange(of: store.mapScope) { _, _ in refresh() }
-    }
-
-    private var scopeLabel: String {
-        switch store.mapScope {
-        case .house: "Zakres: cały dom"
-        case .storey(let name): "Zakres: \(name)"
-        case .room(let id): "Zakres: \(store.floors.first(where: { $0.id == id })?.name ?? "Brak pokoju")"
-        }
-    }
-
-    private func refresh() {
-        let wholeHouse = store.mapScope == .house
-        let preview = HouseScene.scans(wholeHouse ? store.scans : [])
-        errors = preview.errors
-        scene = HouseScene.scene(walls: wholeHouse ? store.walls : [], routes: wholeHouse ? store.utilities : [],
-                                 furniture: store.state.mapFurniture, floors: store.state.mapFloors, scanScene: preview.scene)
-    }
-}
-
-private struct FurnitureView: View {
-    @Bindable var store: StoreOf<Workspace.Project>
-    @State private var draft: FurnitureDraft?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Meble i wyposażenie").font(.headline)
-            Button("Dodaj prostopadłościan") {
-                draft = FurnitureDraft(roomID: store.state.mapFloors.first?.id)
-            }
-            .disabled(store.floors.isEmpty)
-            Button("Cofnij zmianę mebli") { store.send(.undoLastFurnitureButtonTapped) }
-                .disabled(store.furnitureHistory.isEmpty)
-            ForEach(store.state.mapFurniture) { item in
-                VStack(alignment: .leading) {
-                    Text(item.name).font(.headline)
-                    Text("\(item.size.xMm) × \(item.size.yMm) × \(item.size.zMm) mm · \(item.yawDegrees)° · \(item.state.label)")
-                    Text("Źródło: \(item.source?.label ?? "Nieznane") · Pokój: \(store.floors.first(where: { $0.id == item.roomID })?.name ?? "Nieprzypisany")")
-                    HStack {
-                        Button("Edytuj: \(item.name)") { draft = FurnitureDraft(item: item) }
-                        Button(item.hidden ? "Pokaż: \(item.name)" : "Ukryj: \(item.name)") {
-                            store.send(.toggleFurnitureVisibility(item.id))
-                        }
-                    }
-                }
-            }
-            if let error = store.furnitureError {
-                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-            }
-        }
-        .sheet(item: $draft) { value in FurnitureEditor(store: store, draft: value) }
-    }
-}
-
-private struct FurnitureEditor: View {
-    @Bindable var store: StoreOf<Workspace.Project>
-    @State var draft: FurnitureDraft
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                TextField("Nazwa mebla", text: $draft.name)
-                Picker("Pokój", selection: $draft.roomID) {
-                    Text("Wybierz pokój").tag(Optional<UUID>.none)
-                    ForEach(store.floors) { floor in Text(floor.name).tag(Optional(floor.id)) }
-                }
-                TextField("Szerokość X (mm)", text: $draft.width)
-                TextField("Głębokość Y (mm)", text: $draft.depth)
-                TextField("Wysokość Z (mm)", text: $draft.height)
-                Section("Środek bryły we współrzędnych projektu") {
-                    TextField("X (mm)", text: $draft.x)
-                    TextField("Y (mm)", text: $draft.y)
-                    TextField("Z (mm)", text: $draft.z)
-                    TextField("Obrót wokół osi pionowej (stopnie)", text: $draft.yawDegrees)
-                }
-                Picker("Stan", selection: $draft.state) {
-                    ForEach(RecordState.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-                Picker("Źródło", selection: $draft.source) {
-                    Text("Nieznane / wybierz źródło").tag(Optional<UtilitySource>.none)
-                    ForEach(UtilitySource.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
-                }
-                Toggle("Ukryty", isOn: $draft.hidden)
-                if let error = store.furnitureError {
-                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-                }
-            }
-            .textFieldStyle(.roundedBorder)
-            .navigationTitle("Mebel")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Zapisz") {
-                        store.send(.saveFurniture(draft))
-                        if store.furnitureError == nil { dismiss() }
-                    }
-                }
-            }
-        }
-        .frame(minWidth: 320, minHeight: 480)
-    }
-}
-
 private struct UtilitiesView: View {
     @Bindable var store: StoreOf<Workspace.Project>
     @State private var draft: UtilityRouteDraft?
+    @State private var scene: SCNScene?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -347,6 +220,12 @@ private struct UtilitiesView: View {
             if store.utilities.isEmpty {
                 Text("Przebieg instalacji nieznany")
             } else {
+                if let scene {
+                    SceneView(scene: scene, pointOfView: scene.rootNode.childNode(withName: "utilities.camera", recursively: false),
+                              options: [.allowsCameraControl, .autoenablesDefaultLighting], preferredFramesPerSecond: 30)
+                        .frame(height: 360)
+                        .accessibilityLabel("Trasy instalacji 3D. Przeciągnij, aby obrócić widok.")
+                }
                 ForEach(store.utilities) { route in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(route.name).font(.headline)
@@ -359,6 +238,9 @@ private struct UtilitiesView: View {
             Text("Mapa nie potwierdza kompletności instalacji ani bezpieczeństwa wiercenia.")
                 .font(.caption).foregroundStyle(.secondary)
             Button("Dodaj trasę instalacji") { draft = UtilityRouteDraft() }
+        }
+        .onChange(of: store.utilities, initial: true) { _, routes in
+            scene = HouseScene.scene(walls: [], routes: routes, furniture: [])
         }
         .sheet(item: $draft) { value in
             UtilityRouteEditor(store: store, draft: value)
@@ -530,6 +412,7 @@ private struct UtilityRouteEditor: View {
 private struct ScanSceneView: View {
     let scans: [Workspace.Scan.State]
     var selection: [String]? = nil
+    var furniture: [FurnitureItem] = []
     var title = "Wspólna mapa skanów 3D"
     var allowsWallAppearance = false
     @State private var scene: SCNScene?
@@ -546,7 +429,7 @@ private struct ScanSceneView: View {
                 SceneView(scene: scene, pointOfView: scene.rootNode.childNode(withName: "scans.camera", recursively: false),
                           options: [.allowsCameraControl, .autoenablesDefaultLighting], preferredFramesPerSecond: 30)
                     .frame(height: 360)
-                    .accessibilityLabel("Wspólna mapa skanów. Źródła: \(scans.count)")
+                    .accessibilityLabel("Wspólna mapa skanów. Źródła: \(scans.count). Widoczne meble: \(furniture.filter { !$0.hidden }.count)")
                     .accessibilityIdentifier("scanScenePreview")
             }
             #if os(iOS)
@@ -577,6 +460,17 @@ private struct ScanSceneView: View {
             ForEach(Array(errors.enumerated()), id: \.offset) { _, message in
                 Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
             }
+            ForEach(furniture) { item in
+                VStack(alignment: .leading) {
+                    Text(item.name).font(.headline)
+                    Text(item.hidden ? "Mebel ukryty" : "Mebel widoczny")
+                    Text("Pozycja: X \(item.origin.xMm), Y \(item.origin.yMm), Z \(item.origin.zMm) mm")
+                    Text("Wymiary: \(item.size.xMm) × \(item.size.yMm) × \(item.size.zMm) mm")
+                    Text(item.state == .existing ? "Stan: istniejący" : "Stan: planowany")
+                    Text("Pochodzenie: \(item.provenance.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? "niezapisane w modelu")")
+                }
+                .accessibilityElement(children: .combine)
+            }
             Text(RoomPlanStructureSource.unverifiedAccuracyDisclosure)
                 .font(.caption).foregroundStyle(.secondary)
             Text("Ustawienie zmienia tylko podgląd źródła. Podłogi i obliczenia pozostają bez zmian.")
@@ -584,10 +478,11 @@ private struct ScanSceneView: View {
         }
         .onChange(of: scans, initial: true) { _, _ in refreshScene() }
         .onChange(of: selection) { _, _ in refreshScene() }
+        .onChange(of: furniture) { _, _ in refreshScene() }
     }
 
     private func refreshScene() {
-        let preview = HouseScene.scans(scans, selection: selection)
+        let preview = HouseScene.scans(scans, selection: selection, furniture: furniture)
         scene = preview.scene.rootNode.childNode(withName: "scans.camera", recursively: false) == nil ? nil : preview.scene
         errors = preview.errors
         #if os(iOS)
@@ -862,19 +757,23 @@ private struct RoomSelectionView: View {
         VStack(alignment: .leading) {
             Text("Wybierz zakres").font(.headline)
             HStack {
-                Button("Cały dom") { $store.selectedFloorIDs.wrappedValue = store.floors.map(\.id) }
+                Button("Cały dom") { $store.planningScope.wrappedValue = .house }
+                    .accessibilityAddTraits(store.planningScope == .house ? .isSelected : [])
                 ForEach(Array(Set(store.floors.compactMap(\.storey).filter { !$0.isEmpty })).sorted(), id: \.self) { storey in
                     Button(storey) {
-                        $store.selectedFloorIDs.wrappedValue = store.floors.filter { $0.storey == storey }.map(\.id)
+                        $store.planningScope.wrappedValue = .storey(storey)
                     }
+                    .accessibilityLabel("Kondygnacja: \(storey)")
+                    .accessibilityAddTraits(store.planningScope == .storey(storey) ? .isSelected : [])
                 }
             }
             ScrollView(.horizontal) {
                 HStack {
                     ForEach(store.floors, id: \.floorID) { floor in
-                        Button(floor.name) { $store.selectedFloorIDs.wrappedValue = [floor.id] }
+                        Button(floor.name) { $store.planningScope.wrappedValue = .room(floor.id) }
                             .buttonStyle(.bordered)
-                            .tint(store.selectedFloorIDs.contains(floor.id) ? .accentColor : .secondary)
+                            .tint(store.planningScope == .room(floor.id) ? .accentColor : .secondary)
+                            .accessibilityAddTraits(store.planningScope == .room(floor.id) ? .isSelected : [])
                     }
                 }
             }
@@ -940,11 +839,13 @@ public struct FloorView: View {
     public var locked: Bool
     public var editable: Bool
     public var onPlan: () -> Void
+    public var resultIsCurrent: Bool
 
-    public init(store: StoreOf<Workspace.Floor>, locked: Bool = false, editable: Bool = true, onPlan: @escaping () -> Void) {
+    public init(store: StoreOf<Workspace.Floor>, locked: Bool = false, editable: Bool = true, resultIsCurrent: Bool = true, onPlan: @escaping () -> Void) {
         self.store = store
         self.locked = locked
         self.editable = editable
+        self.resultIsCurrent = resultIsCurrent
         self.onPlan = onPlan
     }
 
@@ -985,7 +886,7 @@ public struct FloorView: View {
             if let message = store.error {
                 Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
             }
-            if let plan = store.plan {
+            if resultIsCurrent, let plan = store.plan {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Plan ułożenia").font(.title2.bold())
                     Text("Elementy: \(plan.bom.pieces) · sztuki materiału: \(plan.bom.fullBoards) · paczki: \(plan.bom.packs.map(String.init) ?? "—")")

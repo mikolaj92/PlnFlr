@@ -1,20 +1,20 @@
 # PlnFlr — praca lokalna
 
+Kompas produktu i granica bezpieczeństwa instalacji są w [SOUL.md](../SOUL.md): jeden wierny model 3D domu, praca na zakresie pokój/kondygnacja/dom i jawne źródła danych o tym, co ukryte.
+
 Bez kont PlnFlr, bez backendu kont, bez TestFlight. Projekty zapisują się na urządzeniu. Uprawnienie Pro pochodzi wyłącznie ze zweryfikowanych transakcji StoreKit 2, nigdy z JSON projektu.
 
 ## Obecny zakres
 
-Mapa 3D pokazuje skany, obrysy podłóg, ściany, instalacje i meble. Edytor mebli zapisuje całkowite milimetry, obrót w stopniach, źródło i widoczność. Starsze rekordy zachowują nieznane źródło i brak przypisania. Zakresy korzystają z podłóg i etykiet kondygnacji, nie z relacji bazowego skanu; skany, ściany i instalacje są widoczne tylko w zakresie domu.
-
 Dzisiaj aplikacja importuje gotowe skany RoomPlan USDZ i obsługuje podłogi. Na iOS jest także „Skanuj pomieszczenia”: interfejs Apple RoomPlan, zgoda na aparat, zakończenie pokoju, podgląd i opcja „Kolejny pokój”. Między pokojami używamy tej samej sesji AR (`stop(pauseARSession: false)`); Apple `StructureBuilder` składa pokoje przed zapisem. Projekt zachowuje pełne JSON-y oryginalnych `CapturedRoom` oraz wynikowy `CapturedStructure`. Błąd składania pozwala ponowić zapis bez utraty pokoi w bieżącej sesji. Anulowanie odrzuca niezapisany przebieg. Wymaga urządzenia obsługującego RoomPlan/LiDAR. Na Macu pozostaje import USDZ.
 
-Jeden przebieg dotyczy jednej kondygnacji. Osobne sesje nie są automatycznie wyrównywane, a model kondygnacji pozostaje do wdrożenia. Skan z aparatu nie tworzy jeszcze podłóg: zachowujemy źródła, bez przybliżonych prostokątów. Na iOS zapisany CapturedStructure można otworzyć w systemowym Quick Look; lista źródeł pokazuje także zachowane USDZ. Podgląd nie potwierdza dokładności skanu względem pomiarów referencyjnych. Starsze skany pojedynczych pokoi nadal się wczytują. Przepływ aparatu jest sprawdzony kompilacją iOS i testami logiki/zapisu, ale wspólne położenie pokoi nie zostało jeszcze zweryfikowane na fizycznym urządzeniu.
+Jeden przebieg dotyczy jednej kondygnacji. Osobne sesje nie są automatycznie wyrównywane. Kondygnacja ma stabilne ID i wysokość w pełnych milimetrach we wspólnych współrzędnych domu, a pokój wskazuje kondygnację przez to ID; samo przypisanie nie przesuwa geometrii. Skan z aparatu nie tworzy jeszcze podłóg: zachowujemy źródła, bez przybliżonych prostokątów. Na iOS zapisany CapturedStructure można otworzyć w systemowym Quick Look; lista źródeł pokazuje także zachowane USDZ. Starsze skany pojedynczych pokoi nadal się wczytują. Przepływ aparatu jest sprawdzony kompilacją iOS i testami logiki/zapisu, ale wspólne położenie pokoi nie zostało jeszcze zweryfikowane na fizycznym urządzeniu.
 
 ## Uruchomienie
 
 Otwórz **`App/PlnFlrWorkspace.xcworkspace`**, wybierz schemat **PlnFlr** i **My Mac**. Schemat Run ma podpięty `PlnFlr.storekit`: jeden produkt non-consumable `it.patryk.plnflr.pro`. Cena 49,99 jest wyłącznie testowa, nie jest decyzją cenową ani ofertą App Store Connect.
 
-Do budowania nie trzeba konta Apple Developer na macOS ani dla iOS Simulator. Instalacja na fizycznym iPhonie/iPadzie wymaga skonfigurowania podpisywania w Xcode. Minimum: iOS/macOS 26.4. Aktualny host ma Xcode 27 beta z SDK 27; minimalne wersje pozostają 26.4.
+Do budowania nie trzeba konta Apple Developer na macOS ani dla iOS Simulator. Instalacja na fizycznym iPhonie/iPadzie wymaga skonfigurowania podpisywania w Xcode. Minimum: iOS/macOS 26.4.
 
 ```sh
 # Z katalogu repo
@@ -42,7 +42,7 @@ Lokalny limit to 20 000 oszacowanych elementów na plan; bardzo duże siatki są
 
 ## Dane i błędy zapisu
 
-`Application Support/PlnFlr/workspace.json` (w kontenerze aplikacji dla sandboxowanej `.app`; SPM używa zwykłego katalogu użytkownika). Zapis atomowy po zmianach danych projektu, także przez bindings. Błąd zapisu jest widoczny z opcją ponowienia. Nieczytelny/nieobsługiwany plik blokuje zapis, aby nie nadpisać go pustym projektem. Nie ma automatycznego kasowania ani resetu danych. W tej wersji nie ma iCloud ani eksportu/odzyskiwania kopii z UI. Plik nie jest zaszyfrowany. Archiwum obejmuje historię cofania mebli, oddzielną od zmian podłóg i skanów; brak historii w starszym pliku oznacza pustą historię.
+`Application Support/PlnFlr/workspace.json` (w kontenerze aplikacji dla sandboxowanej `.app`; SPM używa zwykłego katalogu użytkownika). Format to jeden plik JSON w wersji 1; pola kondygnacji, przypisań i zakresu są dodane i opcjonalne, więc starsza wersja 1 wczytuje się bez domyślonych kondygnacji i bez zakresu wyprowadzonego z zaznaczenia, a plik nowszej wersji jest odrzucany. Zapis jest atomowy po zmianach danych projektu, także przez bindings; zduplikowane ID albo odwołanie do nieistniejącej kondygnacji przerywa zapis i zachowuje dotychczasowy plik. Błąd zapisu jest widoczny z opcją ponowienia. Plik nie jest zaszyfrowany; nie ma iCloud, eksportu ani automatycznego kasowania danych.
 
 Darmowy pokój jest lokalnym stanem produktu, nie odpornym na reinstalację licznikiem. Bez własnego konta/serwera nie obiecujemy limitu „raz na osobę”. Zakup Pro można odzyskać przez App Store; nie odzyskuje to samych lokalnych projektów.
 
@@ -50,8 +50,6 @@ Darmowy pokój jest lokalnym stanem produktu, nie odpornym na reinstalację licz
 
 ```sh
 swift test --package-path App
-swift test --package-path Kernel
-swift test --package-path Web
 
 # Renderowanie widoków i regresja otworów w dark mode
 xcodebuild -workspace App/PlnFlrWorkspace.xcworkspace -scheme PlnFlr \
@@ -66,9 +64,9 @@ xcodebuild -workspace App/PlnFlrWorkspace.xcworkspace -scheme PlnFlr \
   -only-testing:PlnFlrLocalTests/StoreKitLocalTests test
 ```
 
-**Znany blocker tego hosta:** test integracyjny StoreKit nie przechodzi. `storekitagent` odrzuca zapis konfiguracji: `it.patryk.plnflr is not entitled for OctaneSaveConfigurationRequest` / `SKInternalErrorDomain Code=3`; `Product.products` zwraca pustą ofertę. Na hoście nie ma tożsamości podpisujących Apple Development. Nie obchodzimy tego prywatnymi entitlementami ani fikcyjnym odblokowaniem Pro. Test pozostaje czerwony, nie jest skipowany. Testy jednostkowe ścieżek sukces/anulowanie/pending/restore/revocation przechodzą niezależnie od StoreKit hosta. Potrzebna dalsza weryfikacja uruchomienia sklepu przez Xcode / prawidłowo skonfigurowane środowisko Apple.
+**Warunek kontroli StoreKit:** `StoreKitLocalTests` wymaga działającego lokalnego sklepu przez Xcode i poprawnego środowiska Apple. Błąd `it.patryk.plnflr is not entitled for OctaneSaveConfigurationRequest` / `SKInternalErrorDomain Code=3` oraz pusta oferta `Product.products` blokują weryfikację zakupów. Nie obchodzimy błędu prywatnymi entitlementami, fikcyjnym odblokowaniem Pro ani pomijaniem testu. Testy jednostkowe sukces/anulowanie/pending/restore/revocation nie zastępują kontroli adaptera StoreKit.
 
-Brak zainstalowanych runtime'ów iOS Simulator na hoście: kompilacja dla iOS Simulator jest sprawdzona, uruchomienie na iPhonie/iPadzie jeszcze nie. Renderowanie w testach jest offscreen; nie zastępuje interaktywnego QA i niektóre systemowe kontrolki mogą nie być widoczne w bitmapie. PNG trafiają do `/tmp/plnflr-local-previews` i załączników xcresult.
+Uruchomienie na iOS Simulator wymaga zainstalowanego runtime'u; sama kompilacja nie potwierdza działania na iPhonie/iPadzie. Renderowanie w testach jest offscreen; nie zastępuje interaktywnego QA i niektóre systemowe kontrolki mogą nie być widoczne w bitmapie. PNG trafiają do `/tmp/plnflr-local-previews` i załączników xcresult.
 
 ## Projekt Xcode
 
