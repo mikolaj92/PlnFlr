@@ -400,6 +400,52 @@ private func unionOrthogonalRects(_ rects: [AABB]) -> [Vertex] {
     return normalizeRing(ring)
 }
 
+public struct FootprintOverlap: Equatable, Sendable {
+    public let areaMm2: Int
+    public let isApproximate: Bool
+
+    public init(areaMm2: Int, isApproximate: Bool) {
+        self.areaMm2 = areaMm2
+        self.isApproximate = isApproximate
+    }
+}
+
+public func footprintOverlap(_ a: Room, _ b: Room) -> FootprintOverlap {
+    if let left = orthogonalCells(a), let right = orthogonalCells(b) {
+        let area = left.reduce(0) { sum, cell in
+            sum + right.reduce(0) { inner, other in
+                inner + (cell.intersection(other).map { areaMm2($0.vertices) } ?? 0)
+            }
+        }
+        return FootprintOverlap(areaMm2: area, isApproximate: false)
+    }
+    guard let boxA = bounds(a.outer.vertices), let boxB = bounds(b.outer.vertices),
+          let hit = boxA.intersection(boxB) else {
+        return FootprintOverlap(areaMm2: 0, isApproximate: true)
+    }
+    return FootprintOverlap(areaMm2: areaMm2(hit.vertices), isApproximate: true)
+}
+
+private func orthogonalCells(_ room: Room) -> [AABB]? {
+    let cells = orthogonalRects(room.outer.vertices)
+    guard !cells.isEmpty else { return nil }
+    var parts = cells
+    for hole in room.holes {
+        guard let cut = AABB(hole.vertices) else { return nil }
+        parts = parts.flatMap { $0.subtracting(cut) }
+    }
+    return parts
+}
+
+private func bounds(_ vertices: [Vertex]) -> AABB? {
+    let points = clean(vertices)
+    guard let minX = points.map(\.xMm).min(), let maxX = points.map(\.xMm).max(),
+          let minY = points.map(\.yMm).min(), let maxY = points.map(\.yMm).max() else {
+        return nil
+    }
+    return AABB(minX: minX, minY: minY, maxX: maxX, maxY: maxY)
+}
+
 public func insetRoom(_ room: Room, gapMm: Int) throws -> Room {
     let (inner, holes) = try inset(
         outer: room.outer.vertices,
