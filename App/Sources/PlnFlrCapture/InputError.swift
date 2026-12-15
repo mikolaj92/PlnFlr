@@ -12,19 +12,6 @@ enum PlanningScopeError: LocalizedError {
     }
 }
 
-enum PlanningConflictError: LocalizedError {
-    case overlappingRooms(approximate: Bool)
-
-    var errorDescription: String? {
-        switch self {
-        case .overlappingRooms(false):
-            "Pokoje zakresu nakładają się na siebie we wspólnych współrzędnych. Rozdziel je przed obliczeniem."
-        case .overlappingRooms(true):
-            "Pokoje zakresu nakładają się na siebie (szacunek z prostokąta otaczającego, nie pomiar). Rozdziel je przed obliczeniem."
-        }
-    }
-}
-
 enum ManualRoomError: Error {
     case invalidDimensions
 }

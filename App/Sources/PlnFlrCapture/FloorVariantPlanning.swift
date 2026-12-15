@@ -29,22 +29,6 @@ extension Workspace.Project.State {
         return try floorsForPlanning(ids)
     }
 
-    func validatePlanningConflicts(_ floors: [Workspace.Floor.State]) throws {
-        for i in floors.indices {
-            for j in floors.indices where j > i {
-                guard !assignedToDifferentStoreys(floors[i], floors[j]) else { continue }
-                let overlap = footprintOverlap(floors[i].room, floors[j].room)
-                guard overlap.areaMm2 > 0 else { continue }
-                throw PlanningConflictError.overlappingRooms(approximate: overlap.isApproximate)
-            }
-        }
-    }
-
-    private func assignedToDifferentStoreys(_ a: Workspace.Floor.State, _ b: Workspace.Floor.State) -> Bool {
-        guard let left = a.storeyID, let right = b.storeyID else { return false }
-        return left != right
-    }
-
     var planningScopeMessage: String? {
         do {
             _ = try resolvePlanningScope()
@@ -92,7 +76,6 @@ extension Workspace.State {
                 isPaywallPresented = true
                 return
             }
-            try projects[p].validatePlanningConflicts(floors)
             let plans = try floors.map { try $0.makePlan() }
             commitPlans(plans, floors: floors, projectIndex: p)
         } catch {
