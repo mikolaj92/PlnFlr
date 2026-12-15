@@ -751,6 +751,7 @@ public struct Workspace {
                       state.projects[p].activeFloorVariant == nil else { return }
                 do {
                     let floors = try state.projects[p].resolvePlanningScope()
+                    try state.projects[p].validatePlanningConflicts(floors)
                     guard state.canPlan(floors) else {
                         state.isPaywallPresented = true
                         return

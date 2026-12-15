@@ -12,6 +12,18 @@ enum PlanningScopeError: LocalizedError {
     }
 }
 
+enum PlanningConflictError: LocalizedError {
+    case overlappingSurfaces(approximate: Bool)
+
+    var errorDescription: String? {
+        var message = "Powierzchnie zakresu nakładają się na tej samej kondygnacji. Popraw geometrię albo przypisz pokoje do różnych kondygnacji."
+        if case .overlappingSurfaces(true) = self {
+            message += " Pomiar nakładania jest przybliżony."
+        }
+        return message
+    }
+}
+
 enum ManualRoomError: Error {
     case invalidDimensions
 }
