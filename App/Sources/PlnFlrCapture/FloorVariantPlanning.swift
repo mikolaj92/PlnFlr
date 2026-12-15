@@ -38,6 +38,14 @@ extension Workspace.Project.State {
         }
     }
 
+    var planningConflictNotice: String? {
+        guard let floors = try? resolvePlanningScope() else { return nil }
+        if let conflict = scanPlanningConflicts(floors), case .undecidable(let first, let second) = conflict {
+            return PlanningConflictError.undecidable(first, second).errorDescription
+        }
+        return nil
+    }
+
     var selectedPlans: [Workspace.Floor.State]? {
         guard let selected = try? resolvePlanningScope(),
               plannedScope == planningScope,
@@ -120,15 +128,34 @@ extension Workspace.State {
     }
 }
 
-func validatePlanningConflicts(_ floors: [Workspace.Floor.State]) throws {
+enum PlanningConflict {
+    case overlap(String, String, Int)
+    case undecidable(String, String)
+}
+
+func scanPlanningConflicts(_ floors: [Workspace.Floor.State]) -> PlanningConflict? {
+    var undecidable: PlanningConflict?
     for i in floors.indices {
         for j in floors.index(after: i)..<floors.endIndex {
             let first = floors[i]
             let second = floors[j]
             if let firstStorey = first.storeyID, let secondStorey = second.storeyID, firstStorey != secondStorey { continue }
             let overlap = footprintOverlap(first.room, second.room)
+            if overlap.isApproximate {
+                if undecidable == nil { undecidable = .undecidable(first.name, second.name) }
+                continue
+            }
             guard overlap.areaMm2 > 0 else { continue }
-            throw PlanningConflictError.overlap(first.name, second.name, overlap.areaMm2, overlap.isApproximate)
+            return .overlap(first.name, second.name, overlap.areaMm2)
+        }
+    }
+    return undecidable
+}
+
+func validatePlanningConflicts(_ floors: [Workspace.Floor.State]) throws {
+    if let conflict = scanPlanningConflicts(floors) {
+        if case .overlap(let first, let second, let areaMm2) = conflict {
+            throw PlanningConflictError.overlap(first, second, areaMm2)
         }
     }
 }

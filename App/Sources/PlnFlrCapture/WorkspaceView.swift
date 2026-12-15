@@ -152,6 +152,10 @@ public struct WorkspaceView: View {
                         if let message = project.planningScopeMessage {
                             Text(message).accessibilityIdentifier("planningScopeStatus")
                         }
+                        if let notice = project.planningConflictNotice {
+                            Text(notice).font(.caption).foregroundStyle(.secondary)
+                                .accessibilityIdentifier("planningConflictNotice")
+                        }
                         ForEach(projectStore.scope(\.floors).filter { floor in
                             ((try? project.resolvePlanningScope()) ?? []).contains { $0.id == floor.floorID }
                         }) { floor in

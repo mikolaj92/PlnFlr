@@ -21,25 +21,35 @@ public struct FootprintOverlap: Equatable, Sendable {
 }
 
 public func footprintOverlap(_ a: Room, _ b: Room) -> FootprintOverlap {
-    guard let left = footprintCells(a), let right = footprintCells(b) else {
-        let aBox = footprintBounds(a.outer.vertices)
-        let bBox = footprintBounds(b.outer.vertices)
-        let width = min(aBox.2, bBox.2) - max(aBox.0, bBox.0)
-        let height = min(aBox.3, bBox.3) - max(aBox.1, bBox.1)
-        guard width > 0, height > 0 else {
-            return FootprintOverlap(areaMm2: 0, isApproximate: true)
-        }
-        return FootprintOverlap(areaMm2: width * height, isApproximate: true)
-    }
-    var area = 0
-    for cell in left {
-        for other in right {
-            if let hit = cell.intersection(other) {
-                area += hit.width * hit.height
-            }
-        }
+    guard let area = measuredFootprintOverlap(a, b) else {
+        return FootprintOverlap(areaMm2: 0, isApproximate: true)
     }
     return FootprintOverlap(areaMm2: area, isApproximate: false)
+}
+
+private func measuredFootprintOverlap(_ a: Room, _ b: Room) -> Int? {
+    if let left = footprintCells(a), let right = footprintCells(b) {
+        var area = 0
+        for cell in left {
+            for other in right {
+                if let hit = cell.intersection(other) {
+                    area += hit.width * hit.height
+                }
+            }
+        }
+        return area
+    }
+    for (subject, clip) in [(a.outer.vertices, b.outer.vertices), (b.outer.vertices, a.outer.vertices)] {
+        guard isConvexRing(clip) else { continue }
+        let clipped = intersectConvex(subject, clip)
+        var area = areaMm2(clipped)
+        for hole in a.holes + b.holes {
+            guard isConvexRing(hole.vertices) else { return nil }
+            area -= areaMm2(intersectConvex(clipped, hole.vertices))
+        }
+        return max(area, 0)
+    }
+    return nil
 }
 
 private func footprintCells(_ room: Room) -> [AABB]? {
@@ -47,35 +57,27 @@ private func footprintCells(_ room: Room) -> [AABB]? {
     guard !cells.isEmpty else { return nil }
     for hole in room.holes {
         guard let cut = AABB(hole.vertices) else { return nil }
-        var next: [AABB] = []
-        for cell in cells {
-            guard let hit = cell.intersection(cut) else {
-                next.append(cell)
-                continue
-            }
-            if hit.minX > cell.minX {
-                next.append(AABB(minX: cell.minX, minY: cell.minY, maxX: hit.minX, maxY: cell.maxY))
-            }
-            if hit.maxX < cell.maxX {
-                next.append(AABB(minX: hit.maxX, minY: cell.minY, maxX: cell.maxX, maxY: cell.maxY))
-            }
-            if hit.minY > cell.minY {
-                next.append(AABB(minX: hit.minX, minY: cell.minY, maxX: hit.maxX, maxY: hit.minY))
-            }
-            if hit.maxY < cell.maxY {
-                next.append(AABB(minX: hit.minX, minY: hit.maxY, maxX: hit.maxX, maxY: cell.maxY))
-            }
-        }
-        cells = next
+        cells = cells.flatMap { $0.subtracting(cut) }
     }
     return cells
 }
 
-private func footprintBounds(_ vertices: [Vertex]) -> (Int, Int, Int, Int) {
-    (
-        vertices.map(\.xMm).min() ?? 0,
-        vertices.map(\.yMm).min() ?? 0,
-        vertices.map(\.xMm).max() ?? 0,
-        vertices.map(\.yMm).max() ?? 0
-    )
+private func isConvexRing(_ vertices: [Vertex]) -> Bool {
+    let points = normalizeRing(vertices)
+    guard points.count >= 3 else { return false }
+    var sign = 0
+    for i in points.indices {
+        let a = points[i]
+        let b = points[(i + 1) % points.count]
+        let c = points[(i + 2) % points.count]
+        let cross = (b.xMm - a.xMm) * (c.yMm - a.yMm) - (b.yMm - a.yMm) * (c.xMm - a.xMm)
+        if cross == 0 { continue }
+        let turn = cross > 0 ? 1 : -1
+        if sign == 0 {
+            sign = turn
+        } else if turn != sign {
+            return false
+        }
+    }
+    return true
 }
