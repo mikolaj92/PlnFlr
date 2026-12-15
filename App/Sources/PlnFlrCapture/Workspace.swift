@@ -2,11 +2,24 @@ import ComposableArchitecture2
 import Foundation
 import PlnFlrLayout
 
+public struct Storey: Codable, Equatable, Sendable, Identifiable {
+    public let id: UUID
+    public var name: String
+    public var heightMm: Int
+
+    public init(id: UUID, name: String, heightMm: Int) {
+        self.id = id
+        self.name = name
+        self.heightMm = heightMm
+    }
+}
+
 /// A durable snapshot of a floor before or after a user-initiated geometry operation.
 public struct FloorSnapshot: Codable, Equatable, Sendable {
     public let id: UUID
     public let name: String
     public let storey: String?
+    public let storeyID: UUID?
     public let room: Room
     public let thresholds: [Threshold]
     public let windows: [Opening]
@@ -23,6 +36,7 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
         id = state.id
         name = state.name
         storey = state.storey
+        storeyID = state.storeyID
         room = state.room
         thresholds = state.thresholds
         windows = state.windows
@@ -49,6 +63,7 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
             accessID: accessID
         )
         state.storey = storey
+        state.storeyID = storeyID
         state.material = material
         state.packSize = packSize
         state.groutMm = groutMm
@@ -305,6 +320,7 @@ public struct Workspace {
             public var id: UUID { floorID }
             public var name: String
             public var storey: String?
+            public var storeyID: UUID?
             public var plan: LayoutPlan?
             public var plankLengthM: String
             public var plankWidthM: String
@@ -367,12 +383,11 @@ public struct Workspace {
             public var undoneScanPlacementIDs: [UUID]
             public var floorVariants: [FloorVariant]
             public var undoneFloorVariantIDs: [UUID]
+            public var storeys: [Storey] = []
             public var walls: [WallSegment]
             public var utilities: [UtilityRoute]
             public var utilityError: String?
             public var furniture: [FurnitureItem]
-            public var furnitureEdits: [FurnitureEdit]
-            public var undoneFurnitureEditIDs: [UUID]
             public var parts: [ModelPart]
             public var id: UUID { projectID }
             public var name: String
@@ -403,8 +418,6 @@ public struct Workspace {
                 walls: [WallSegment] = [],
                 utilities: [UtilityRoute] = [],
                 furniture: [FurnitureItem] = [],
-                furnitureEdits: [FurnitureEdit] = [],
-                undoneFurnitureEditIDs: [UUID] = [],
                 parts: [ModelPart] = []
             ) {
                 self.error = error
@@ -418,8 +431,6 @@ public struct Workspace {
                 self.walls = walls
                 self.utilities = utilities
                 self.furniture = furniture
-                self.furnitureEdits = furnitureEdits
-                self.undoneFurnitureEditIDs = undoneFurnitureEditIDs
                 self.parts = parts
                 self.name = name
                 self.projectID = id
@@ -440,10 +451,6 @@ public struct Workspace {
             case detachPart(UUID)
             case saveUtility(UtilityRouteDraft)
             case undoLastPartButtonTapped
-            case addFurniture(FurnitureDraft)
-            case moveFurniture(UUID, ScenePoint)
-            case hideFurniture(UUID)
-            case undoLastFurnitureEditButtonTapped
         }
 
         @FeatureEnvironment(\.uuid) var uuid
@@ -496,39 +503,6 @@ public struct Workspace {
                     }
                 case .detachPart(let id):
                     state.detachPart(id)
-                case .addFurniture(let draft):
-                    do {
-                        let item = try draft.item(id: draft.id ?? uuid())
-                        guard !state.furniture.contains(where: { $0.id == item.id }) else {
-                            throw FurnitureEditingError.duplicateID
-                        }
-                        state.furniture.append(item)
-                        state.error = nil
-                    } catch {
-                        state.error = error.localizedDescription
-                    }
-                case .moveFurniture(let id, let origin):
-                    guard let index = state.furniture.firstIndex(where: { $0.id == id }) else { return }
-                    let before = state.furniture[index]
-                    let after = FurnitureEditing.moved(before, to: origin)
-                    guard let edit = FurnitureEditing.record(id: uuid(), operation: .moved, before: before, after: after) else { return }
-                    state.furniture[index] = after
-                    state.furnitureEdits.append(edit)
-                    state.error = nil
-                case .hideFurniture(let id):
-                    guard let index = state.furniture.firstIndex(where: { $0.id == id }) else { return }
-                    let before = state.furniture[index]
-                    let after = FurnitureEditing.hidden(before)
-                    guard let edit = FurnitureEditing.record(id: uuid(), operation: .hiddenChanged, before: before, after: after) else { return }
-                    state.furniture[index] = after
-                    state.furnitureEdits.append(edit)
-                    state.error = nil
-                case .undoLastFurnitureEditButtonTapped:
-                    guard let edit = state.undoableFurnitureEdit,
-                          let index = state.furniture.firstIndex(where: { $0.id == edit.itemID }) else { return }
-                    state.furniture[index] = edit.before
-                    state.undoneFurnitureEditIDs.append(edit.id)
-                    state.error = nil
                 case .undoLastPartButtonTapped:
                     if let id = state.parts.last?.id { state.detachPart(id) }
                 case .scans:
@@ -934,6 +908,8 @@ public struct Workspace {
                     second.copyMaterial(from: original)
                     first.storey = original.storey
                     second.storey = original.storey
+                    first.storeyID = original.storeyID
+                    second.storeyID = original.storeyID
                     let correction = GeometryCorrection(
                         id: uuid(),
                         operation: .split(axis: state.projects[index].splitAxis, atMm: atMm),
@@ -952,7 +928,7 @@ public struct Workspace {
                       state.projects[index].activeFloorVariant == nil else { return }
                 let selectedIDs = state.projects[index].selectedFloorIDs
                 let selected = state.projects[index].floors.filter { selectedIDs.contains($0.floorID) }
-                guard selected.count == 2 else { return }
+                guard selected.count == 2, selected[0].storeyID == selected[1].storeyID else { return }
                 do {
                     let joined = try joinRooms(selected[0].room, selected[1].room)
                     let inputs = selected.map(FloorSnapshot.init)
@@ -969,6 +945,7 @@ public struct Workspace {
                     )
                     item.copyMaterial(from: selected[0])
                     item.storey = selected[0].storey == selected[1].storey ? selected[0].storey : nil
+                    item.storeyID = selected[0].storeyID
                     let correction = GeometryCorrection(
                         id: uuid(),
                         operation: .join,
@@ -1019,10 +996,6 @@ public struct Workspace {
 }
 
 extension Workspace.Project.State {
-    var undoableFurnitureEdit: FurnitureEdit? {
-        FurnitureEditing.undoable(in: furniture, edits: furnitureEdits, undoneIDs: undoneFurnitureEditIDs)
-    }
-
     mutating func detachPart(_ id: UUID) {
         parts.removeAll { $0.id == id }
         error = nil
