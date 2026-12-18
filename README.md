@@ -14,7 +14,7 @@ Odłączenie części i cofanie nie mogą niszczyć oryginałów. Eksport częś
 
 ## Podłogi
 
-Z obrysu pomieszczenia (prostokąt, L, dowolny wielokąt z otworami) i wymiaru deski albo kafelka kernel liczy dylatację, siatkę, docinki i zestawienie materiałów (BOM). Podgląd pokazuje cały układ podłogi. Aplikacja natywna przyjmuje ręcznie prostokąt albo importuje powierzchnie z USDZ. Zakres planowania (pokój, kondygnacja lub dom) zasila mapę, podgląd ułożonych elementów i obliczenia. Przed obliczeniem kernel mierzy pole przecięcia rzutów z odjęciem otworów od mierzonego przecięcia i odrzuca zakres przy dodatnim polu; pary przypisane do różnych kondygnacji są dozwolone, a wspólna krawędź nie jest kolizją.
+Z obrysu pomieszczenia (prostokąt, L, dowolny wielokąt z otworami) i wymiaru deski albo kafelka kernel liczy dylatację, siatkę, docinki i zestawienie materiałów (BOM). Podgląd pokazuje cały układ podłogi. Aplikacja natywna przyjmuje ręcznie prostokąt albo importuje powierzchnie z USDZ. Zakres planowania (pokój, kondygnacja lub dom) zasila mapę, podgląd ułożonych elementów i obliczenia. Przed obliczeniem kernel mierzy pole przecięcia rzutów z odjęciem otworów od mierzonego przecięcia i odrzuca zakres przy dodatnim polu albo przy nierozstrzygalnym przecięciu; pary przypisane do różnych kondygnacji są dozwolone, a wspólna krawędź nie jest kolizją.
 
 Uproszczony podgląd 2D/3D korzysta z elementów `LayoutPlan`. Kolorystyka dąb/orzech lub neutralna kamienna nie odwzorowuje konkretnego produktu. Podgląd nie renderuje skanu RoomPlan w tle i nie podnosi dokładności pomiarów. Wizualizacja, geometria, BOM i koszt muszą dotyczyć tego samego wariantu; dokładność ilości nie może przekraczać dokładności źródłowych pomiarów.
 

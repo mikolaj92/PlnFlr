@@ -14,11 +14,14 @@ enum PlanningScopeError: LocalizedError {
 
 enum PlanningConflictError: LocalizedError {
     case overlap(first: String, second: String, areaMm2: Int)
+    case undecidable(first: String, second: String)
 
     var errorDescription: String? {
         switch self {
         case .overlap(let first, let second, let area):
             "Powierzchnie \(first) i \(second) nakładają się w rzucie o \(approximateArea(area)). Rozdziel je albo przypisz do różnych kondygnacji."
+        case .undecidable(let first, let second):
+            "Nie da się rozstrzygnąć przecięcia rzutów \(first) i \(second). Uprość geometrię albo przypisz pokoje do różnych kondygnacji."
         }
     }
 }

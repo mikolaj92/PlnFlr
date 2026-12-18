@@ -10,31 +10,38 @@ public func areaMm2(_ vertices: [Vertex]) -> Int {
     return abs(sum) / 2
 }
 
-public struct FootprintOverlap: Equatable, Sendable {
-    public var areaMm2: Int
-    public var isApproximate: Bool
+public enum FootprintDecision: Equatable, Sendable {
+    case separated
+    case overlaps
+    case undecidable
+}
 
-    public init(areaMm2: Int, isApproximate: Bool) {
+public struct FootprintOverlap: Equatable, Sendable {
+    public var decision: FootprintDecision
+    public var areaMm2: Int
+
+    public init(decision: FootprintDecision, areaMm2: Int) {
+        self.decision = decision
         self.areaMm2 = areaMm2
-        self.isApproximate = isApproximate
     }
 }
 
 public func footprintOverlap(_ a: Room, _ b: Room) -> FootprintOverlap {
     if let area = orthogonalFootprintOverlap(a, b) {
-        return FootprintOverlap(areaMm2: area, isApproximate: false)
+        return FootprintOverlap(decision: area > 0 ? .overlaps : .separated, areaMm2: area)
     }
     guard isConvexRing(a.outer.vertices), isConvexRing(b.outer.vertices),
           (a.holes + b.holes).allSatisfy({ isConvexRing($0.vertices) }) else {
-        return FootprintOverlap(areaMm2: 0, isApproximate: true)
+        return FootprintOverlap(decision: .undecidable, areaMm2: 0)
     }
     let clipped = intersectConvex(a.outer.vertices, b.outer.vertices)
-    guard clipped.count >= 3 else { return FootprintOverlap(areaMm2: 0, isApproximate: false) }
+    guard clipped.count >= 3 else { return FootprintOverlap(decision: .separated, areaMm2: 0) }
     var area = areaMm2(clipped)
     for hole in a.holes + b.holes {
         area -= areaMm2(intersectConvex(clipped, hole.vertices))
     }
-    return FootprintOverlap(areaMm2: max(0, area), isApproximate: false)
+    let total = max(0, area)
+    return FootprintOverlap(decision: total > 0 ? .overlaps : .separated, areaMm2: total)
 }
 
 private func orthogonalFootprintOverlap(_ a: Room, _ b: Room) -> Int? {

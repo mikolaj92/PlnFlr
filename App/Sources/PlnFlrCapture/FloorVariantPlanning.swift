@@ -32,12 +32,18 @@ extension Workspace.Project.State {
     func validatePlanningConflicts(_ floors: [Workspace.Floor.State]) throws {
         for (index, first) in floors.enumerated() {
             for second in floors.dropFirst(index + 1) {
-                if let storeyID = first.storeyID, storeyID == second.storeyID { continue }
+                if let firstStorey = first.storeyID, let secondStorey = second.storeyID,
+                   firstStorey != secondStorey { continue }
                 let overlap = footprintOverlap(first.room, second.room)
-                guard overlap.areaMm2 > 0 else { continue }
-                throw PlanningConflictError.overlap(
-                    first: first.name, second: second.name, areaMm2: overlap.areaMm2
-                )
+                switch overlap.decision {
+                case .separated: continue
+                case .overlaps:
+                    throw PlanningConflictError.overlap(
+                        first: first.name, second: second.name, areaMm2: overlap.areaMm2
+                    )
+                case .undecidable:
+                    throw PlanningConflictError.undecidable(first: first.name, second: second.name)
+                }
             }
         }
     }
