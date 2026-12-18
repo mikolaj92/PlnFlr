@@ -19,7 +19,7 @@ extension Workspace.Project.State {
         let ids: [UUID]
         switch planningScope {
         case .room(let id): ids = [id]
-        case .storey(let id): ids = floors.filter { $0.storeyID == id }.map(\.id)
+        case .storey(let name): ids = floors.filter { $0.storey == name }.map(\.id)
         case .house: ids = floors.map(\.id)
         }
         guard !ids.isEmpty else { throw PlanningScopeError.empty }
@@ -27,10 +27,6 @@ extension Workspace.Project.State {
             throw PlanningScopeError.missing
         }
         return try floorsForPlanning(ids)
-    }
-
-    var planningScopeFloors: [Workspace.Floor.State] {
-        (try? resolvePlanningScope()) ?? []
     }
 
     var planningScopeMessage: String? {
@@ -80,7 +76,6 @@ extension Workspace.State {
                 isPaywallPresented = true
                 return
             }
-            try projects[p].validatePlanningConflicts(floors)
             let plans = try floors.map { try $0.makePlan() }
             commitPlans(plans, floors: floors, projectIndex: p)
         } catch {
