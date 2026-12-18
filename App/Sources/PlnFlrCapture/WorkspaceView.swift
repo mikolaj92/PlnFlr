@@ -82,6 +82,10 @@ public struct WorkspaceView: View {
         store.scope(\.projects).first { $0.projectID == store.selectedProjectID }
     }
 
+    private var planningScopeFloors: [Workspace.Floor.State] {
+        currentProject.flatMap { try? $0.resolvePlanningScope() } ?? []
+    }
+
     @ViewBuilder
     private var sidebar: some View {
         if store.projects.isEmpty {
@@ -124,7 +128,7 @@ public struct WorkspaceView: View {
                         }
                         WelcomeView(store: store)
                     } else {
-                        HouseCanvas(floors: (try? project.resolvePlanningScope()) ?? [], selectedID: project.selectedFloorIDs.first)
+                        HouseCanvas(floors: planningScopeFloors, selectedID: project.selectedFloorIDs.first)
                             .frame(height: 220)
                             .padding()
                             .background(.quaternary, in: .rect(cornerRadius: 16))
@@ -136,14 +140,14 @@ public struct WorkspaceView: View {
                         }
                         HStack {
                             Button("Utwórz wariant podłogi") { store.send(.createFloorVariantButtonTapped(project.id)) }
-                                .disabled(project.activeFloorVariant != nil || (try? project.resolvePlanningScope()) == nil)
+                                .disabled(project.activeFloorVariant != nil || planningScopeFloors.isEmpty)
                             Button("Policz zakres") { store.send(.planSelectedFloorsButtonTapped(project.id)) }
-                                .disabled((try? project.resolvePlanningScope()) == nil)
+                                .disabled(planningScopeFloors.isEmpty)
                             if project.activeFloorVariant != nil {
                                 Button("Cofnij wariant podłogi") { projectStore.send(.undoLastFloorVariantButtonTapped) }
                             }
                         }
-                        Text("Zakres: \((try? project.resolvePlanningScope())?.count ?? 0) powierzchni. \(FloorVariant.sumLabel). Bez optymalizacji odpadów między pokojami.")
+                        Text("Zakres: \(planningScopeFloors.count) powierzchni. \(FloorVariant.sumLabel). Bez optymalizacji odpadów między pokojami.")
                             .font(.caption).foregroundStyle(.secondary)
                         if let floors = project.selectedPlans {
                             Text("Netto \(approximateArea(floors.reduce(0) { $0 + ($1.plan?.bom.areaNetMm2 ?? 0) })) · materiał \(approximateArea(floors.reduce(0) { $0 + ($1.plan?.bom.areaBoughtMm2 ?? 0) }))")
@@ -152,16 +156,14 @@ public struct WorkspaceView: View {
                         if let message = project.planningScopeMessage {
                             Text(message).accessibilityIdentifier("planningScopeStatus")
                         }
-                        ForEach(projectStore.scope(\.floors).filter { floor in
-                            ((try? project.resolvePlanningScope()) ?? []).contains { $0.id == floor.floorID }
-                        }) { floor in
-                            FloorView(store: floor,
-                                      locked: !store.hasPro && store.freeRoomID != nil && store.freeRoomID != floor.accessID,
-                                      editable: project.activeFloorVariant?.floorIDs.contains(floor.floorID) == true,
-                                      resultIsCurrent: project.selectedPlans != nil,
-                                      storeys: project.storeys) {
-                                store.send(.planSelectedFloorsButtonTapped(project.id))
-                            }
+                        ScopeFloorListView(floors: projectStore.scope(\.floors),
+                                           scopeIDs: planningScopeFloors.map(\.id),
+                                           storeys: project.storeys,
+                                           hasPro: store.hasPro,
+                                           freeRoomID: store.freeRoomID,
+                                           variantFloorIDs: project.activeFloorVariant?.floorIDs ?? [],
+                                           resultIsCurrent: project.selectedPlans != nil) {
+                            store.send(.planSelectedFloorsButtonTapped(project.id))
                         }
                         DisclosureGroup("Podział i łączenie powierzchni") {
                             SplitControlsView(store: projectStore,
@@ -1011,18 +1013,43 @@ extension Array where Element == UUID {
     }
 }
 
+private struct ScopeFloorListView: View {
+    var floors: [StoreOf<Workspace.Floor>]
+    var scopeIDs: [UUID]
+    var storeys: [Storey]
+    var hasPro: Bool
+    var freeRoomID: UUID?
+    var variantFloorIDs: [UUID]
+    var resultIsCurrent: Bool
+    var onPlan: () -> Void
+
+    var body: some View {
+        ForEach(floors.filter { scopeIDs.contains($0.floorID) }) { floor in
+            FloorView(store: floor,
+                      locked: !hasPro && freeRoomID != nil && freeRoomID != floor.accessID,
+                      editable: variantFloorIDs.contains(floor.floorID),
+                      resultIsCurrent: resultIsCurrent,
+                      storeys: storeys) {
+                onPlan()
+            }
+        }
+    }
+}
+
 public struct FloorView: View {
     @Bindable public var store: StoreOf<Workspace.Floor>
     public var locked: Bool
     public var editable: Bool
     public var onPlan: () -> Void
     public var resultIsCurrent: Bool
+    public var storeys: [Storey]
 
-    public init(store: StoreOf<Workspace.Floor>, locked: Bool = false, editable: Bool = true, resultIsCurrent: Bool = true, onPlan: @escaping () -> Void) {
+    public init(store: StoreOf<Workspace.Floor>, locked: Bool = false, editable: Bool = true, resultIsCurrent: Bool = true, storeys: [Storey] = [], onPlan: @escaping () -> Void) {
         self.store = store
         self.locked = locked
         self.editable = editable
         self.resultIsCurrent = resultIsCurrent
+        self.storeys = storeys
         self.onPlan = onPlan
     }
 
