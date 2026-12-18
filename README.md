@@ -8,9 +8,9 @@ Przebieg RoomPlan dotyczy jednej kondygnacji. `StructureBuilder` składa pokoje,
 
 Wspólny podgląd skanów obsługuje ręczne przesunięcie, obrót i wysokość. Nie wyrównuje automatycznie osobnych sesji ani nie usuwa zdublowanych ścian. Wydzielanie `ModelPart` wybiera węzły bez zmiany ich położenia; nie jest cięciem geometrii. Importer podłóg nie jest ogólnym edytorem USDZ. Warianty USDZ wymagają sprawdzenia na rzeczywistych plikach.
 
-Projekt zawiera skany, podłogi, części i meble, ale nie ma trwałego rejestru kondygnacji ani relacji pokoi do kondygnacji. `storey` jest etykietą podłogi. Wybór pokoju/kondygnacji/domu w planowaniu korzysta z podłóg, nie z niezależnej mapy bazowej. Zapis mebli i proste bryły nie zapewniają powiązania obiektów z pokojem, kondygnacją lub skanem.
+Projekt zawiera skany, podłogi, części i meble. Kondygnacja ma stabilne ID; pokój wskazuje kondygnację przez to ID, a `storey` pozostaje etykietą podłogi. Zakres planowania (pokój/kondygnacja/dom) jest jawnym wyborem z podłóg; zaznaczenie geometrii go nie zmienia. Zapis mebli i proste bryły nie zapewniają powiązania obiektów z pokojem, kondygnacją lub skanem.
 
-Warunek gotowości tych zakresów: zapisać i otworzyć dom z dwiema kondygnacjami i pokojem bez podłogi. Bez odczytu `floors`/`floorVariants` trzeba uzyskać trwałe identyfikatory pokoi i jednoznacznych rodziców. Wybór pokoju, kondygnacji i domu musi zwracać właściwe zbiory oraz zgodny podgląd źródeł, także po zmianie wariantu podłogi. Znany punkt i wysokość na obu kondygnacjach trzeba sprawdzić względem pomiarów. Korekta skanu i ponowne otwarcie muszą zachować położenie powiązanych obiektów oraz oryginalne źródła. Brak rejestru i relacji blokuje spełnienie tego warunku; test zapisu kolekcji mebli go nie zastępuje.
+Przed obliczeniem zakresu pary pokoi o dodatnim polu przecięcia rzutów przerywają obliczenie: otwory są odejmowane od mierzonego przecięcia, a wycena nieortogonalnych obrysów z obwiedni jest oznaczana jako przybliżona. Rzuty pokoi o różnych ID kondygnacji mogą się nakładać; brak przypisania nie dowodzi rozdzielenia. Wynik zakresu jest pokazywany tylko przy zgodnych migawkach wejść z bieżącym zakresem i geometrią.
 
 Odłączenie części i cofanie nie mogą niszczyć oryginałów. Eksport części lub całości do USDZ nie zastępuje źródeł.
 
