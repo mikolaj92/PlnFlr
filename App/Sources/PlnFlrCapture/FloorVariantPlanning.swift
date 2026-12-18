@@ -80,7 +80,7 @@ extension Workspace.State {
                 isPaywallPresented = true
                 return
             }
-            try validatePlanningConflicts(floors)
+            try projects[p].validatePlanningConflicts(floors)
             let plans = try floors.map { try $0.makePlan() }
             commitPlans(plans, floors: floors, projectIndex: p)
         } catch {

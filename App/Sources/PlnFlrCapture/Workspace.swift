@@ -798,7 +798,7 @@ public struct Workspace {
                         state.isPaywallPresented = true
                         return
                     }
-                    try validatePlanningConflicts(floors)
+                    try state.projects[p].validatePlanningConflicts(floors)
                     let plans = try floors.map { try $0.makePlan() }
                     var variant = FloorVariant(
                         id: uuid(), floorIDs: floors.map(\.id),
