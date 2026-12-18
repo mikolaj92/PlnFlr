@@ -12,20 +12,6 @@ enum PlanningScopeError: LocalizedError {
     }
 }
 
-enum PlanningConflictError: LocalizedError {
-    case overlappingRooms(String, String, Bool)
-
-    var errorDescription: String? {
-        switch self {
-        case let .overlappingRooms(first, second, approximate):
-            let basis = approximate
-                ? " Pomiar przecięcia jest przybliżony."
-                : ""
-            return "Pokój \(first) i pokój \(second) mają dodatnie pole przecięcia rzutów we wspólnych współrzędnych, z odjętymi otworami. Przenieś jeden pokój na inną kondygnację albo popraw geometrię.\(basis)"
-        }
-    }
-}
-
 enum ManualRoomError: Error {
     case invalidDimensions
 }
