@@ -461,7 +461,6 @@ public struct Workspace {
             case moveFurniture(UUID, ScenePoint, Int)
             case hideFurniture(UUID)
             case undoLastFurnitureEditButtonTapped
-            case setFloorStorey(UUID, String?)
         }
 
         @FeatureEnvironment(\.uuid) var uuid
@@ -534,20 +533,6 @@ public struct Workspace {
                     }
                 case .undoLastFurnitureEditButtonTapped:
                     state.undoLastFurnitureEdit()
-                case .setFloorStorey(let floorID, let name):
-                    let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard let index = state.floors.firstIndex(where: { $0.id == floorID }) else { return }
-                    state.floors[index].storey = label.isEmpty ? nil : label
-                    if label.isEmpty {
-                        state.floors[index].storeyID = nil
-                    } else if let known = state.storeys.first(where: { $0.name == label }) {
-                        state.floors[index].storeyID = known.id
-                    } else {
-                        let storey = Storey(id: uuid(), name: label, heightMm: 0)
-                        state.storeys.append(storey)
-                        state.floors[index].storeyID = storey.id
-                    }
-                    state.error = nil
                 case .undoLastPartButtonTapped:
                     if let id = state.parts.last?.id { state.detachPart(id) }
                 case .scans:
@@ -800,7 +785,6 @@ public struct Workspace {
                         state.isPaywallPresented = true
                         return
                     }
-                    try validatePlanningConflicts(floors)
                     let plans = try floors.map { try $0.makePlan() }
                     var variant = FloorVariant(
                         id: uuid(), floorIDs: floors.map(\.id),

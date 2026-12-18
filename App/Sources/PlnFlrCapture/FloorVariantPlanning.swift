@@ -31,10 +31,7 @@ extension Workspace.Project.State {
 
     var planningScopeMessage: String? {
         do {
-            let floors = try resolvePlanningScope()
-            if let conflict = scanPlanningConflicts(floors) {
-                return conflict.errorDescription
-            }
+            _ = try resolvePlanningScope()
             return selectedPlans == nil ? "Brak aktualnego wyniku dla zakresu. Wybierz Policz zakres." : nil
         } catch {
             return error.localizedDescription
@@ -79,12 +76,6 @@ extension Workspace.State {
                 isPaywallPresented = true
                 return
             }
-            do {
-                try validatePlanningConflicts(floors)
-            } catch {
-                projects[p].error = error.localizedDescription
-                return
-            }
             let plans = try floors.map { try $0.makePlan() }
             commitPlans(plans, floors: floors, projectIndex: p)
         } catch {
@@ -119,47 +110,6 @@ extension Workspace.State {
                     projects[p].floorVariants[index].inputs = floors.map(FloorSnapshot.init)
                 }
             }
-        }
-    }
-}
-
-enum PlanningConflict {
-    case overlap(String, String, Int)
-    case undecidable(String, String)
-
-    var errorDescription: String? {
-        switch self {
-        case .overlap(let first, let second, let areaMm2):
-            return PlanningConflictError.overlap(first, second, areaMm2).errorDescription
-        case .undecidable(let first, let second):
-            return PlanningConflictError.undecidable(first, second).errorDescription
-        }
-    }
-}
-
-func scanPlanningConflicts(_ floors: [Workspace.Floor.State]) -> PlanningConflict? {
-    var undecidable: PlanningConflict?
-    for i in floors.indices {
-        for j in floors.index(after: i)..<floors.endIndex {
-            let first = floors[i]
-            let second = floors[j]
-            if let firstStorey = first.storeyID, let secondStorey = second.storeyID, firstStorey != secondStorey { continue }
-            let overlap = footprintOverlap(first.room, second.room)
-            if overlap.isApproximate {
-                if undecidable == nil { undecidable = .undecidable(first.name, second.name) }
-                continue
-            }
-            guard overlap.areaMm2 > 0 else { continue }
-            return .overlap(first.name, second.name, overlap.areaMm2)
-        }
-    }
-    return undecidable
-}
-
-func validatePlanningConflicts(_ floors: [Workspace.Floor.State]) throws {
-    if let conflict = scanPlanningConflicts(floors) {
-        if case .overlap(let first, let second, let areaMm2) = conflict {
-            throw PlanningConflictError.overlap(first, second, areaMm2)
         }
     }
 }

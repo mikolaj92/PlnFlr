@@ -12,20 +12,6 @@ enum PlanningScopeError: LocalizedError {
     }
 }
 
-enum PlanningConflictError: LocalizedError {
-    case overlap(String, String, Int)
-    case undecidable(String, String)
-
-    var errorDescription: String? {
-        switch self {
-        case .overlap(let first, let second, let areaMm2):
-            return "Pokoje \(first) i \(second) nakładają się w rzucie (\(approximateArea(areaMm2))). Rozdziel geometrię albo przypisz je do różnych kondygnacji."
-        case .undecidable(let first, let second):
-            return "Nie zmierzono przecięcia rzutów \(first) i \(second): obrysów nie da się rozłożyć na prostokąty. Ten zakres rozstrzygnij ręcznie."
-        }
-    }
-}
-
 enum ManualRoomError: Error {
     case invalidDimensions
 }
