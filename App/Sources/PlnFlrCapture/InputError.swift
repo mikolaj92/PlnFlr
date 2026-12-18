@@ -12,6 +12,20 @@ enum PlanningScopeError: LocalizedError {
     }
 }
 
+enum PlanningConflictError: LocalizedError {
+    case overlap(roomA: String, roomB: String, areaMm2: Int)
+    case unmeasured(roomA: String, roomB: String)
+
+    var errorDescription: String? {
+        switch self {
+        case .overlap(let first, let second, let mm2):
+            "Pokoje \(first) i \(second) nakładają się w tych samych współrzędnych: przecięcie \(approximateArea(mm2)). Przesuń geometrię albo przypisz pokoje do różnych kondygnacji."
+        case .unmeasured(let first, let second):
+            "Nie da się zmierzyć przecięcia pokoi \(first) i \(second) — kształt nie jest wypukły. Uprość obrys albo przypisz pokoje do różnych kondygnacji."
+        }
+    }
+}
+
 enum ManualRoomError: Error {
     case invalidDimensions
 }

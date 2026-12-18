@@ -158,7 +158,8 @@ public struct WorkspaceView: View {
                             FloorView(store: floor,
                                       locked: !store.hasPro && store.freeRoomID != nil && store.freeRoomID != floor.accessID,
                                       editable: project.activeFloorVariant?.floorIDs.contains(floor.floorID) == true,
-                                      resultIsCurrent: project.selectedPlans != nil) {
+                                      resultIsCurrent: project.selectedPlans != nil,
+                                      storeys: project.storeys) {
                                 store.send(.planSelectedFloorsButtonTapped(project.id))
                             }
                         }
@@ -914,6 +915,8 @@ private struct ScanRowView: View {
 
 private struct RoomSelectionView: View {
     @Bindable var store: StoreOf<Workspace.Project>
+    @State private var newStoreyName = ""
+    @State private var newStoreyHeightMm = "0"
     var body: some View {
         VStack(alignment: .leading) {
             Text("Wybierz zakres").font(.headline)
@@ -927,6 +930,19 @@ private struct RoomSelectionView: View {
                     .accessibilityLabel("Kondygnacja: \(storey)")
                     .accessibilityAddTraits(store.planningScope == .storey(storey) ? .isSelected : [])
                 }
+            }
+            HStack {
+                TextField("Nazwa kondygnacji", text: $newStoreyName)
+                TextField("Wysokość kondygnacji (mm)", text: $newStoreyHeightMm)
+                Button("Dodaj kondygnację") {
+                    let name = newStoreyName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !name.isEmpty, let height = Int(newStoreyHeightMm), height >= 0,
+                          !store.storeys.contains(where: { $0.name == name }) else { return }
+                    $store.storeys.wrappedValue.append(Storey(id: UUID(), name: name, heightMm: height))
+                    newStoreyName = ""
+                }
+                .accessibilityIdentifier("addStorey")
+                .disabled(newStoreyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             ScrollView(.horizontal) {
                 HStack {
@@ -1020,6 +1036,15 @@ public struct FloorView: View {
                     $store.storey.wrappedValue = name.isEmpty ? nil : name
                 }
             ))
+            if !storeys.isEmpty {
+                Picker("Kondygnacja", selection: $store.storeyID) {
+                    Text("Kondygnacja nieprzypisana").tag(Optional<UUID>.none)
+                    ForEach(storeys) { storey in
+                        Text(storey.name).tag(Optional(storey.id))
+                    }
+                }
+                .accessibilityLabel("Przypisanie pokoju do kondygnacji")
+            }
             Text(editable ? "Wariant podłogi" : "Stan obecny — utwórz wariant przed edycją materiału").font(.headline)
             Text("Ilości są szacunkiem zależnym od geometrii i wymiarów. Kolor podglądu nie oznacza produktu ani ceny.")
                 .font(.caption).foregroundStyle(.secondary)
