@@ -34,7 +34,7 @@ Zwykłe otwarcie `.app` poza Xcode również nie włącza lokalnego sklepu.
 1. Na iOS wybierz **Skanuj pomieszczenia** → **Zakończ pokój**. Dodaj **Kolejny pokój** na tej samej kondygnacji, nie zamykając aparatu, albo zatwierdź **Zapisz skan**. Ten przebieg składa i zapisuje pełny model bez obliczania podłogi. Aby dziś przejść dalej do układania podłóg, podaj wymiary prostokątnego pokoju albo zaimportuj USDZ RoomPlan (do 50 MB).
 2. Wybierz pokój; ustaw deski/panele lub płytki, wymiary, paczkę, dylatację i fugę.
 3. Wybierz **Ułóż podłogę**. Zobacz mapę elementów, paczki, odpad, ostrzeżenia i kolejność układania.
-4. Pierwsze udane obliczenie przypisuje bezpłatny dostęp do tego pokoju. Import wielu pomieszczeń nie jest blokowany. Przed obliczeniem zakresu pary pokoi o dodatnim polu przecięcia rzutów przerywają obliczenie; otwory są odejmowane od mierzonego przecięcia, a obwiednia nieortogonalnego obrysu to wycena przybliżona. Błędne obliczenie nie wykorzystuje darmowego pokoju.
+4. Pierwsze udane obliczenie przypisuje bezpłatny dostęp do tego pokoju. Import wielu pomieszczeń nie jest blokowany. Błędne obliczenie nie wykorzystuje darmowego pokoju.
 5. Kolejne pokoje pokazują Pro. Ponowne obliczenia i techniczne podziały bezpłatnego pokoju zachowują dostęp. Łączenie odrębnych pokoi tworzy nową powierzchnię, nie przenosi darmowego uprawnienia na dodatkowe pokoje.
 6. Po ponownym uruchomieniu wracają projekty, skany, powierzchnie, ustawienia i wybór darmowego pokoju. W podłodze ustaw wykończenie dąb/orzech oraz przełącz podgląd 2D/3D. Model 3D rysuje te same elementy geometrii, z których wynikają BOM i ilości; kamery można używać do obracania i przybliżania. Podgląd jest wynikiem obliczeń: użyj ponownie **Ułóż podłogę**.
 
