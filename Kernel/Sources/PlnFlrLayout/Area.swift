@@ -21,10 +21,10 @@ public struct FootprintOverlap: Equatable, Sendable {
 }
 
 public func footprintOverlap(_ a: Room, _ b: Room) -> FootprintOverlap {
-    guard let area = measuredFootprintOverlap(a, b) else {
-        return FootprintOverlap(areaMm2: 0, isApproximate: true)
+    if let area = measuredFootprintOverlap(a, b) {
+        return FootprintOverlap(areaMm2: area, isApproximate: false)
     }
-    return FootprintOverlap(areaMm2: area, isApproximate: false)
+    return FootprintOverlap(areaMm2: boundingFootprintOverlap(a, b), isApproximate: true)
 }
 
 private func measuredFootprintOverlap(_ a: Room, _ b: Room) -> Int? {
@@ -39,27 +39,40 @@ private func measuredFootprintOverlap(_ a: Room, _ b: Room) -> Int? {
         }
         return area
     }
-    for (subject, clip) in [(a.outer.vertices, b.outer.vertices), (b.outer.vertices, a.outer.vertices)] {
-        guard isConvexRing(clip) else { continue }
-        let clipped = intersectConvex(subject, clip)
-        var area = areaMm2(clipped)
-        for hole in a.holes + b.holes {
-            guard isConvexRing(hole.vertices) else { return nil }
-            area -= areaMm2(intersectConvex(clipped, hole.vertices))
-        }
-        return max(area, 0)
+    guard isConvexRing(a.outer.vertices), isConvexRing(b.outer.vertices) else { return nil }
+    let clipped = intersectConvex(a.outer.vertices, b.outer.vertices)
+    var area = areaMm2(clipped)
+    for hole in a.holes + b.holes {
+        guard isConvexRing(hole.vertices) else { return nil }
+        area -= areaMm2(intersectConvex(clipped, hole.vertices))
     }
-    return nil
+    return max(area, 0)
 }
 
 private func footprintCells(_ room: Room) -> [AABB]? {
     var cells = orthogonalRects(room.outer.vertices)
     guard !cells.isEmpty else { return nil }
     for hole in room.holes {
-        guard let cut = AABB(hole.vertices) else { return nil }
-        cells = cells.flatMap { $0.subtracting(cut) }
+        let cuts = orthogonalRects(hole.vertices)
+        guard !cuts.isEmpty else { return nil }
+        for cut in cuts {
+            cells = cells.flatMap { $0.subtracting(cut) }
+        }
     }
     return cells
+}
+
+private func boundingFootprintOverlap(_ a: Room, _ b: Room) -> Int {
+    guard let left = boundingBox(a.outer.vertices), let right = boundingBox(b.outer.vertices) else { return 0 }
+    let width = min(left.maxX, right.maxX) - max(left.minX, right.minX)
+    let height = min(left.maxY, right.maxY) - max(left.minY, right.minY)
+    return width > 0 && height > 0 ? width * height : 0
+}
+
+private func boundingBox(_ vertices: [Vertex]) -> (minX: Int, minY: Int, maxX: Int, maxY: Int)? {
+    guard let minX = vertices.map(\.xMm).min(), let maxX = vertices.map(\.xMm).max(),
+          let minY = vertices.map(\.yMm).min(), let maxY = vertices.map(\.yMm).max() else { return nil }
+    return (minX, minY, maxX, maxY)
 }
 
 private func isConvexRing(_ vertices: [Vertex]) -> Bool {

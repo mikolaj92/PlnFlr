@@ -31,19 +31,14 @@ extension Workspace.Project.State {
 
     var planningScopeMessage: String? {
         do {
-            _ = try resolvePlanningScope()
+            let floors = try resolvePlanningScope()
+            if let conflict = scanPlanningConflicts(floors) {
+                return conflict.errorDescription
+            }
             return selectedPlans == nil ? "Brak aktualnego wyniku dla zakresu. Wybierz Policz zakres." : nil
         } catch {
             return error.localizedDescription
         }
-    }
-
-    var planningConflictNotice: String? {
-        guard let floors = try? resolvePlanningScope() else { return nil }
-        if let conflict = scanPlanningConflicts(floors), case .undecidable(let first, let second) = conflict {
-            return PlanningConflictError.undecidable(first, second).errorDescription
-        }
-        return nil
     }
 
     var selectedPlans: [Workspace.Floor.State]? {
@@ -131,6 +126,15 @@ extension Workspace.State {
 enum PlanningConflict {
     case overlap(String, String, Int)
     case undecidable(String, String)
+
+    var errorDescription: String? {
+        switch self {
+        case .overlap(let first, let second, let areaMm2):
+            return PlanningConflictError.overlap(first, second, areaMm2).errorDescription
+        case .undecidable(let first, let second):
+            return PlanningConflictError.undecidable(first, second).errorDescription
+        }
+    }
 }
 
 func scanPlanningConflicts(_ floors: [Workspace.Floor.State]) -> PlanningConflict? {

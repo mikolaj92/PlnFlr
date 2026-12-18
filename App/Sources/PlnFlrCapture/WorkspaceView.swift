@@ -152,17 +152,14 @@ public struct WorkspaceView: View {
                         if let message = project.planningScopeMessage {
                             Text(message).accessibilityIdentifier("planningScopeStatus")
                         }
-                        if let notice = project.planningConflictNotice {
-                            Text(notice).font(.caption).foregroundStyle(.secondary)
-                                .accessibilityIdentifier("planningConflictNotice")
-                        }
                         ForEach(projectStore.scope(\.floors).filter { floor in
                             ((try? project.resolvePlanningScope()) ?? []).contains { $0.id == floor.floorID }
                         }) { floor in
                             FloorView(store: floor,
                                       locked: !store.hasPro && store.freeRoomID != nil && store.freeRoomID != floor.accessID,
                                       editable: project.activeFloorVariant?.floorIDs.contains(floor.floorID) == true,
-                                      resultIsCurrent: project.selectedPlans != nil) {
+                                      resultIsCurrent: project.selectedPlans != nil,
+                                      onAssignStorey: { projectStore.send(.setFloorStorey(floor.floorID, $0)) }) {
                                 store.send(.planSelectedFloorsButtonTapped(project.id))
                             }
                         }
@@ -1005,12 +1002,14 @@ public struct FloorView: View {
     public var editable: Bool
     public var onPlan: () -> Void
     public var resultIsCurrent: Bool
+    public var onAssignStorey: (String?) -> Void
 
-    public init(store: StoreOf<Workspace.Floor>, locked: Bool = false, editable: Bool = true, resultIsCurrent: Bool = true, onPlan: @escaping () -> Void) {
+    public init(store: StoreOf<Workspace.Floor>, locked: Bool = false, editable: Bool = true, resultIsCurrent: Bool = true, onAssignStorey: @escaping (String?) -> Void = { _ in }, onPlan: @escaping () -> Void) {
         self.store = store
         self.locked = locked
         self.editable = editable
         self.resultIsCurrent = resultIsCurrent
+        self.onAssignStorey = onAssignStorey
         self.onPlan = onPlan
     }
 
@@ -1019,11 +1018,9 @@ public struct FloorView: View {
             TextField("Nazwa pokoju", text: $store.name).font(.title2.bold())
             TextField("Kondygnacja (pusta = nieznana)", text: Binding(
                 get: { store.storey ?? "" },
-                set: { value in
-                    let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                    $store.storey.wrappedValue = name.isEmpty ? nil : name
-                }
+                set: { onAssignStorey($0) }
             ))
+            .accessibilityIdentifier("floorStorey")
             Text(editable ? "Wariant podłogi" : "Stan obecny — utwórz wariant przed edycją materiału").font(.headline)
             Text("Ilości są szacunkiem zależnym od geometrii i wymiarów. Kolor podglądu nie oznacza produktu ani ceny.")
                 .font(.caption).foregroundStyle(.secondary)
