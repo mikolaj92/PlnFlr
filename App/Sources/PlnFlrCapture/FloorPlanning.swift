@@ -1,28 +1,6 @@
 import Foundation
 import PlnFlrLayout
 
-func storeysDiffer(_ first: Workspace.Floor.State, _ second: Workspace.Floor.State) -> Bool {
-    guard let firstID = first.storeyID, let secondID = second.storeyID else { return false }
-    return firstID != secondID
-}
-
-func validatePlanningConflicts(_ floors: [Workspace.Floor.State]) throws {
-    for i in floors.indices {
-        for j in (i + 1)..<floors.count {
-            let first = floors[i]
-            let second = floors[j]
-            guard !storeysDiffer(first, second) else { continue }
-            switch footprintOverlap(first.room, second.room) {
-            case .separated: continue
-            case .overlaps(let mm2):
-                throw PlanningConflictError.overlap(roomA: first.name, roomB: second.name, areaMm2: mm2)
-            case .undecidable:
-                throw PlanningConflictError.unmeasured(roomA: first.name, roomB: second.name)
-            }
-        }
-    }
-}
-
 public enum FloorMaterial: String, Codable, Equatable, Sendable {
     case plank
     case tile

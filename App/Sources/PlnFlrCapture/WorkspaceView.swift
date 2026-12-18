@@ -82,10 +82,6 @@ public struct WorkspaceView: View {
         store.scope(\.projects).first { $0.projectID == store.selectedProjectID }
     }
 
-    private var planningScopeFloors: [Workspace.Floor.State] {
-        currentProject.flatMap { try? $0.resolvePlanningScope() } ?? []
-    }
-
     @ViewBuilder
     private var sidebar: some View {
         if store.projects.isEmpty {
@@ -128,7 +124,7 @@ public struct WorkspaceView: View {
                         }
                         WelcomeView(store: store)
                     } else {
-                        HouseCanvas(floors: planningScopeFloors, selectedID: project.selectedFloorIDs.first)
+                        HouseCanvas(floors: (try? project.resolvePlanningScope()) ?? [], selectedID: project.selectedFloorIDs.first)
                             .frame(height: 220)
                             .padding()
                             .background(.quaternary, in: .rect(cornerRadius: 16))
@@ -140,14 +136,14 @@ public struct WorkspaceView: View {
                         }
                         HStack {
                             Button("Utwórz wariant podłogi") { store.send(.createFloorVariantButtonTapped(project.id)) }
-                                .disabled(project.activeFloorVariant != nil || planningScopeFloors.isEmpty)
+                                .disabled(project.activeFloorVariant != nil || (try? project.resolvePlanningScope()) == nil)
                             Button("Policz zakres") { store.send(.planSelectedFloorsButtonTapped(project.id)) }
-                                .disabled(planningScopeFloors.isEmpty)
+                                .disabled((try? project.resolvePlanningScope()) == nil)
                             if project.activeFloorVariant != nil {
                                 Button("Cofnij wariant podłogi") { projectStore.send(.undoLastFloorVariantButtonTapped) }
                             }
                         }
-                        Text("Zakres: \(planningScopeFloors.count) powierzchni. \(FloorVariant.sumLabel). Bez optymalizacji odpadów między pokojami.")
+                        Text("Zakres: \((try? project.resolvePlanningScope())?.count ?? 0) powierzchni. \(FloorVariant.sumLabel). Bez optymalizacji odpadów między pokojami.")
                             .font(.caption).foregroundStyle(.secondary)
                         if let floors = project.selectedPlans {
                             Text("Netto \(approximateArea(floors.reduce(0) { $0 + ($1.plan?.bom.areaNetMm2 ?? 0) })) · materiał \(approximateArea(floors.reduce(0) { $0 + ($1.plan?.bom.areaBoughtMm2 ?? 0) }))")
@@ -156,14 +152,15 @@ public struct WorkspaceView: View {
                         if let message = project.planningScopeMessage {
                             Text(message).accessibilityIdentifier("planningScopeStatus")
                         }
-                        ScopeFloorListView(floors: projectStore.scope(\.floors),
-                                           scopeIDs: planningScopeFloors.map(\.id),
-                                           storeys: project.storeys,
-                                           hasPro: store.hasPro,
-                                           freeRoomID: store.freeRoomID,
-                                           variantFloorIDs: project.activeFloorVariant?.floorIDs ?? [],
-                                           resultIsCurrent: project.selectedPlans != nil) {
-                            store.send(.planSelectedFloorsButtonTapped(project.id))
+                        ForEach(projectStore.scope(\.floors).filter { floor in
+                            ((try? project.resolvePlanningScope()) ?? []).contains { $0.id == floor.floorID }
+                        }) { floor in
+                            FloorView(store: floor,
+                                      locked: !store.hasPro && store.freeRoomID != nil && store.freeRoomID != floor.accessID,
+                                      editable: project.activeFloorVariant?.floorIDs.contains(floor.floorID) == true,
+                                      resultIsCurrent: project.selectedPlans != nil) {
+                                store.send(.planSelectedFloorsButtonTapped(project.id))
+                            }
                         }
                         DisclosureGroup("Podział i łączenie powierzchni") {
                             SplitControlsView(store: projectStore,
@@ -917,8 +914,6 @@ private struct ScanRowView: View {
 
 private struct RoomSelectionView: View {
     @Bindable var store: StoreOf<Workspace.Project>
-    @State private var newStoreyName = ""
-    @State private var newStoreyHeightMm = "0"
     var body: some View {
         VStack(alignment: .leading) {
             Text("Wybierz zakres").font(.headline)
@@ -932,19 +927,6 @@ private struct RoomSelectionView: View {
                     .accessibilityLabel("Kondygnacja: \(storey)")
                     .accessibilityAddTraits(store.planningScope == .storey(storey) ? .isSelected : [])
                 }
-            }
-            HStack {
-                TextField("Nazwa kondygnacji", text: $newStoreyName)
-                TextField("Wysokość kondygnacji (mm)", text: $newStoreyHeightMm)
-                Button("Dodaj kondygnację") {
-                    let name = newStoreyName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !name.isEmpty, let height = Int(newStoreyHeightMm), height >= 0,
-                          !store.storeys.contains(where: { $0.name == name }) else { return }
-                    $store.storeys.wrappedValue.append(Storey(id: UUID(), name: name, heightMm: height))
-                    newStoreyName = ""
-                }
-                .accessibilityIdentifier("addStorey")
-                .disabled(newStoreyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             ScrollView(.horizontal) {
                 HStack {
@@ -1013,43 +995,18 @@ extension Array where Element == UUID {
     }
 }
 
-private struct ScopeFloorListView: View {
-    var floors: [StoreOf<Workspace.Floor>]
-    var scopeIDs: [UUID]
-    var storeys: [Storey]
-    var hasPro: Bool
-    var freeRoomID: UUID?
-    var variantFloorIDs: [UUID]
-    var resultIsCurrent: Bool
-    var onPlan: () -> Void
-
-    var body: some View {
-        ForEach(floors.filter { scopeIDs.contains($0.floorID) }) { floor in
-            FloorView(store: floor,
-                      locked: !hasPro && freeRoomID != nil && freeRoomID != floor.accessID,
-                      editable: variantFloorIDs.contains(floor.floorID),
-                      resultIsCurrent: resultIsCurrent,
-                      storeys: storeys) {
-                onPlan()
-            }
-        }
-    }
-}
-
 public struct FloorView: View {
     @Bindable public var store: StoreOf<Workspace.Floor>
     public var locked: Bool
     public var editable: Bool
     public var onPlan: () -> Void
     public var resultIsCurrent: Bool
-    public var storeys: [Storey]
 
-    public init(store: StoreOf<Workspace.Floor>, locked: Bool = false, editable: Bool = true, resultIsCurrent: Bool = true, storeys: [Storey] = [], onPlan: @escaping () -> Void) {
+    public init(store: StoreOf<Workspace.Floor>, locked: Bool = false, editable: Bool = true, resultIsCurrent: Bool = true, onPlan: @escaping () -> Void) {
         self.store = store
         self.locked = locked
         self.editable = editable
         self.resultIsCurrent = resultIsCurrent
-        self.storeys = storeys
         self.onPlan = onPlan
     }
 
@@ -1063,15 +1020,6 @@ public struct FloorView: View {
                     $store.storey.wrappedValue = name.isEmpty ? nil : name
                 }
             ))
-            if !storeys.isEmpty {
-                Picker("Kondygnacja", selection: $store.storeyID) {
-                    Text("Kondygnacja nieprzypisana").tag(Optional<UUID>.none)
-                    ForEach(storeys) { storey in
-                        Text(storey.name).tag(Optional(storey.id))
-                    }
-                }
-                .accessibilityLabel("Przypisanie pokoju do kondygnacji")
-            }
             Text(editable ? "Wariant podłogi" : "Stan obecny — utwórz wariant przed edycją materiału").font(.headline)
             Text("Ilości są szacunkiem zależnym od geometrii i wymiarów. Kolor podglądu nie oznacza produktu ani ceny.")
                 .font(.caption).foregroundStyle(.secondary)

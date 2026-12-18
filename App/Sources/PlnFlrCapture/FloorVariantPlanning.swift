@@ -42,8 +42,7 @@ extension Workspace.Project.State {
         guard let selected = try? resolvePlanningScope(),
               plannedScope == planningScope,
               plannedInputs == selected.map(FloorSnapshot.init),
-              selected.allSatisfy({ $0.plan != nil }),
-              (try? validatePlanningConflicts(selected)) != nil else { return nil }
+              selected.allSatisfy({ $0.plan != nil }) else { return nil }
         return selected
     }
 }
@@ -77,7 +76,6 @@ extension Workspace.State {
                 isPaywallPresented = true
                 return
             }
-            try validatePlanningConflicts(floors)
             let plans = try floors.map { try $0.makePlan() }
             commitPlans(plans, floors: floors, projectIndex: p)
         } catch {
