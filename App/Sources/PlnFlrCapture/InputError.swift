@@ -12,20 +12,6 @@ enum PlanningScopeError: LocalizedError {
     }
 }
 
-enum PlanningConflictError: LocalizedError {
-    case overlap(String, String, Int)
-    case unmeasured(String, String)
-
-    var errorDescription: String? {
-        switch self {
-        case let .overlap(first, second, areaMm2):
-            "Powierzchnie \(first) i \(second) przecinają się na \(approximateArea(areaMm2)) w tych samych współrzędnych. Przesuń jedną z nich albo przypisz do różnych kondygnacji."
-        case let .unmeasured(first, second):
-            "Nie da się zmierzyć przecięcia powierzchni \(first) i \(second): kształt wykracza poza prostą protekę pomiaru. Uprość rzut obu powierzchni i sprawdź go ręcznie — wynik nie został policzony."
-        }
-    }
-}
-
 enum ManualRoomError: Error {
     case invalidDimensions
 }

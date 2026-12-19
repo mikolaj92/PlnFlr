@@ -32,13 +32,13 @@ Zwykłe otwarcie `.app` poza Xcode również nie włącza lokalnego sklepu.
 ## Przepływ
 
 1. Na iOS wybierz **Skanuj pomieszczenia** → **Zakończ pokój**. Dodaj **Kolejny pokój** na tej samej kondygnacji, nie zamykając aparatu, albo zatwierdź **Zapisz skan**. Ten przebieg składa i zapisuje pełny model bez obliczania podłogi. Aby dziś przejść dalej do układania podłóg, podaj wymiary prostokątnego pokoju albo zaimportuj USDZ RoomPlan (do 50 MB).
-2. Wybierz zakres (pokój, kondygnację lub dom) i przypisz pokój do kondygnacji; ustaw deski/panele lub płytki, wymiary, paczkę, dylatację i fugę.
+2. Wybierz pokój; ustaw deski/panele lub płytki, wymiary, paczkę, dylatację i fugę.
 3. Wybierz **Ułóż podłogę**. Zobacz mapę elementów, paczki, odpad, ostrzeżenia i kolejność układania.
 4. Pierwsze udane obliczenie przypisuje bezpłatny dostęp do tego pokoju. Import wielu pomieszczeń nie jest blokowany. Błędne obliczenie nie wykorzystuje darmowego pokoju.
 5. Kolejne pokoje pokazują Pro. Ponowne obliczenia i techniczne podziały bezpłatnego pokoju zachowują dostęp. Łączenie odrębnych pokoi tworzy nową powierzchnię, nie przenosi darmowego uprawnienia na dodatkowe pokoje.
 6. Po ponownym uruchomieniu wracają projekty, skany, powierzchnie, ustawienia i wybór darmowego pokoju. W podłodze ustaw wykończenie dąb/orzech oraz przełącz podgląd 2D/3D. Model 3D rysuje te same elementy geometrii, z których wynikają BOM i ilości; kamery można używać do obracania i przybliżania. Podgląd jest wynikiem obliczeń: użyj ponownie **Ułóż podłogę**.
 
-Lokalny limit to 20 000 oszacowanych elementów na plan; bardzo duże siatki są odrzucane przed alokacją. Ręczny obrys jest obecnie prostokątny. Przed obliczeniem zakres odrzuca powierzchnie, których rzuty przecinają się we wspólnych współrzędnych; pary z jawnie przypisanymi różnymi kondygnacjami są pomijane, a brak przypisania nie pomija kontroli. Import USDZ i zapis z aparatu są odrębnymi ścieżkami; tylko import USDZ wyprowadza obecnie powierzchnie robocze. Wariant wykończenia (dąb/orzech) zmienia kolory podglądu, nie parametry materiału, układu ani BOM. Podgląd 3D jest uproszczonym renderem geometrii elementów, nie renderem RoomPlan, nie fotorealistyczną teksturą produktu i nie dowodem dokładności skanu.
+Lokalny limit to 20 000 oszacowanych elementów na plan; bardzo duże siatki są odrzucane przed alokacją. Ręczny obrys jest obecnie prostokątny. Import USDZ i zapis z aparatu są odrębnymi ścieżkami; tylko import USDZ wyprowadza obecnie powierzchnie robocze. Wariant wykończenia (dąb/orzech) zmienia kolory podglądu, nie parametry materiału, układu ani BOM. Podgląd 3D jest uproszczonym renderem geometrii elementów, nie renderem RoomPlan, nie fotorealistyczną teksturą produktu i nie dowodem dokładności skanu.
 
 ## Dane i błędy zapisu
 
