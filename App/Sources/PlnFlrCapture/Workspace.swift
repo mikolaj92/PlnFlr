@@ -20,6 +20,7 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
     public let name: String
     public let storey: String?
     public let storeyID: UUID?
+    public let scanID: UUID?
     public let room: Room
     public let thresholds: [Threshold]
     public let windows: [Opening]
@@ -37,6 +38,7 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
         name = state.name
         storey = state.storey
         storeyID = state.storeyID
+        scanID = state.scanID
         room = state.room
         thresholds = state.thresholds
         windows = state.windows
@@ -64,6 +66,7 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
         )
         state.storey = storey
         state.storeyID = storeyID
+        state.scanID = scanID
         state.material = material
         state.packSize = packSize
         state.groutMm = groutMm
@@ -321,6 +324,7 @@ public struct Workspace {
             public var name: String
             public var storey: String?
             public var storeyID: UUID?
+            public var scanID: UUID?
             public var plan: LayoutPlan?
             public var plankLengthM: String
             public var plankWidthM: String
@@ -458,6 +462,7 @@ public struct Workspace {
             case saveUtility(UtilityRouteDraft)
             case undoLastPartButtonTapped
             case addFurniture(FurnitureDraft)
+            case addStorey(String)
             case moveFurniture(UUID, ScenePoint, Int)
             case hideFurniture(UUID)
             case undoLastFurnitureEditButtonTapped
@@ -533,6 +538,15 @@ public struct Workspace {
                     }
                 case .undoLastFurnitureEditButtonTapped:
                     state.undoLastFurnitureEdit()
+                case .addStorey(let name):
+                    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return }
+                    guard !state.storeys.contains(where: { $0.name == trimmed }) else {
+                        state.error = "Kondygnacja o tej nazwie już istnieje."
+                        return
+                    }
+                    state.storeys.append(Storey(id: uuid(), name: trimmed, heightMm: 0))
+                    state.error = nil
                 case .undoLastPartButtonTapped:
                     if let id = state.parts.last?.id { state.detachPart(id) }
                 case .scans:
@@ -781,6 +795,7 @@ public struct Workspace {
                       state.projects[p].activeFloorVariant == nil else { return }
                 do {
                     let floors = try state.projects[p].resolvePlanningScope()
+                    try state.projects[p].validatePlanningConflicts(floors)
                     guard state.canPlan(floors) else {
                         state.isPaywallPresented = true
                         return
@@ -875,13 +890,14 @@ public struct Workspace {
                     state.projects[index].scans.append(scan)
                     var floorIDs: [UUID] = []
                     for capturedRoom in captured.rooms {
-                        let floor = Floor.State(
+                        var floor = Floor.State(
                             id: uuid(),
                             name: capturedRoom.name,
                             room: capturedRoom.room,
                             thresholds: capturedRoom.thresholds,
                             windows: capturedRoom.windows
                         )
+                        floor.scanID = scan.id
                         floorIDs.append(floor.floorID)
                         state.projects[index].floors.append(floor)
                     }
@@ -940,6 +956,8 @@ public struct Workspace {
                     second.storey = original.storey
                     first.storeyID = original.storeyID
                     second.storeyID = original.storeyID
+                    first.scanID = original.scanID
+                    second.scanID = original.scanID
                     let correction = GeometryCorrection(
                         id: uuid(),
                         operation: .split(axis: state.projects[index].splitAxis, atMm: atMm),
@@ -976,6 +994,7 @@ public struct Workspace {
                     item.copyMaterial(from: selected[0])
                     item.storey = selected[0].storey == selected[1].storey ? selected[0].storey : nil
                     item.storeyID = selected[0].storeyID
+                    item.scanID = selected[0].scanID
                     let correction = GeometryCorrection(
                         id: uuid(),
                         operation: .join,

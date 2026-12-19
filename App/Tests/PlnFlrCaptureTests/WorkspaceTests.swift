@@ -24,6 +24,11 @@ import Testing
     let scanID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
     let salonID = UUID(uuidString: "00000000-0000-0000-0000-000000000003")!
     let bedID = UUID(uuidString: "00000000-0000-0000-0000-000000000004")!
+    var salonFloor = Workspace.Floor.State(id: salonID, name: "Salon", room: captured.rooms[0].room, thresholds: captured.rooms[0].thresholds, windows: captured.rooms[0].windows)
+    var bedFloor = Workspace.Floor.State(id: bedID, name: "Sypialnia", room: captured.rooms[1].room, thresholds: captured.rooms[1].thresholds, windows: captured.rooms[1].windows)
+    salonFloor.scanID = scanID
+    bedFloor.scanID = scanID
+    let expectedFloors = [salonFloor, bedFloor]
     let store = await TestStoreActor(initialState: Workspace.State()) {
         Workspace()
     }
@@ -41,22 +46,7 @@ import Testing
                             sourceUsdz: sourceUsdz
                         ),
                     ],
-                    floors: [
-                        Workspace.Floor.State(
-                            id: salonID,
-                            name: "Salon",
-                            room: captured.rooms[0].room,
-                            thresholds: captured.rooms[0].thresholds,
-                            windows: captured.rooms[0].windows
-                        ),
-                        Workspace.Floor.State(
-                            id: bedID,
-                            name: "Sypialnia",
-                            room: captured.rooms[1].room,
-                            thresholds: captured.rooms[1].thresholds,
-                            windows: captured.rooms[1].windows
-                        ),
-                    ],
+                    floors: expectedFloors,
                     selectedFloorIDs: [salonID]
                 )
             ),

@@ -156,6 +156,7 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
         var name: String
         var storey: String?
         var storeyID: UUID?
+        var scanID: UUID?
         var room: Room
         var thresholds: [Threshold]
         var windows: [Opening]
@@ -173,6 +174,7 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
             name = state.name
             storey = state.storey
             storeyID = state.storeyID
+            scanID = state.scanID
             room = state.room
             thresholds = state.thresholds
             windows = state.windows
@@ -187,6 +189,7 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
                   expansionMm: expansionMm, plankLengthM: plankLengthM, plankWidthM: plankWidthM, accessID: accessID)
             state.storey = storey
             state.storeyID = storeyID
+            state.scanID = scanID
             state.material = material
             state.packSize = packSize
             state.groutMm = groutMm

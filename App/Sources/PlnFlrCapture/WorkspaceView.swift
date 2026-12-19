@@ -124,7 +124,7 @@ public struct WorkspaceView: View {
                         }
                         WelcomeView(store: store)
                     } else {
-                        HouseCanvas(floors: (try? project.resolvePlanningScope()) ?? [], selectedID: project.selectedFloorIDs.first)
+                        HouseCanvas(floors: project.planningFootprints(), selectedID: project.selectedFloorIDs.first)
                             .frame(height: 220)
                             .padding()
                             .background(.quaternary, in: .rect(cornerRadius: 16))
@@ -156,6 +156,7 @@ public struct WorkspaceView: View {
                             ((try? project.resolvePlanningScope()) ?? []).contains { $0.id == floor.floorID }
                         }) { floor in
                             FloorView(store: floor,
+                                      storeys: projectStore.storeys,
                                       locked: !store.hasPro && store.freeRoomID != nil && store.freeRoomID != floor.accessID,
                                       editable: project.activeFloorVariant?.floorIDs.contains(floor.floorID) == true,
                                       resultIsCurrent: project.selectedPlans != nil) {
@@ -914,18 +915,26 @@ private struct ScanRowView: View {
 
 private struct RoomSelectionView: View {
     @Bindable var store: StoreOf<Workspace.Project>
+    @State private var newStoreyName = ""
     var body: some View {
         VStack(alignment: .leading) {
             Text("Wybierz zakres").font(.headline)
             HStack {
                 Button("Cały dom") { $store.planningScope.wrappedValue = .house }
                     .accessibilityAddTraits(store.planningScope == .house ? .isSelected : [])
-                ForEach(Array(Set(store.floors.compactMap(\.storey).filter { !$0.isEmpty })).sorted(), id: \.self) { storey in
-                    Button(storey) {
-                        $store.planningScope.wrappedValue = .storey(storey)
+                ForEach(store.storeys) { storey in
+                    Button(storey.name) {
+                        $store.planningScope.wrappedValue = .storey(storey.id.uuidString)
                     }
-                    .accessibilityLabel("Kondygnacja: \(storey)")
-                    .accessibilityAddTraits(store.planningScope == .storey(storey) ? .isSelected : [])
+                    .accessibilityLabel("Kondygnacja: \(storey.name)")
+                    .accessibilityAddTraits(store.planningScope == .storey(storey.id.uuidString) ? .isSelected : [])
+                }
+            }
+            HStack {
+                TextField("Nowa kondygnacja", text: $newStoreyName).textFieldStyle(.roundedBorder)
+                Button("Dodaj kondygnację") {
+                    store.send(.addStorey(newStoreyName))
+                    newStoreyName = ""
                 }
             }
             ScrollView(.horizontal) {
@@ -997,13 +1006,15 @@ extension Array where Element == UUID {
 
 public struct FloorView: View {
     @Bindable public var store: StoreOf<Workspace.Floor>
+    public var storeys: [Storey]
     public var locked: Bool
     public var editable: Bool
     public var onPlan: () -> Void
     public var resultIsCurrent: Bool
 
-    public init(store: StoreOf<Workspace.Floor>, locked: Bool = false, editable: Bool = true, resultIsCurrent: Bool = true, onPlan: @escaping () -> Void) {
+    public init(store: StoreOf<Workspace.Floor>, storeys: [Storey] = [], locked: Bool = false, editable: Bool = true, resultIsCurrent: Bool = true, onPlan: @escaping () -> Void) {
         self.store = store
+        self.storeys = storeys
         self.locked = locked
         self.editable = editable
         self.resultIsCurrent = resultIsCurrent
@@ -1013,13 +1024,12 @@ public struct FloorView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             TextField("Nazwa pokoju", text: $store.name).font(.title2.bold())
-            TextField("Kondygnacja (pusta = nieznana)", text: Binding(
-                get: { store.storey ?? "" },
-                set: { value in
-                    let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                    $store.storey.wrappedValue = name.isEmpty ? nil : name
+            Picker("Kondygnacja", selection: $store.storeyID) {
+                Text("Brak przypisania").tag(Optional<UUID>.none)
+                ForEach(storeys) { storey in
+                    Text(storey.name).tag(Optional(storey.id))
                 }
-            ))
+            }
             Text(editable ? "Wariant podłogi" : "Stan obecny — utwórz wariant przed edycją materiału").font(.headline)
             Text("Ilości są szacunkiem zależnym od geometrii i wymiarów. Kolor podglądu nie oznacza produktu ani ceny.")
                 .font(.caption).foregroundStyle(.secondary)
