@@ -117,7 +117,7 @@ public struct ScanTransform: Codable, Equatable, Sendable {
 
 public enum PlanningScope: Codable, Equatable, Hashable, Sendable {
     case room(UUID)
-    case storey(String)
+    case storey(UUID)
     case house
 }
 
@@ -461,6 +461,7 @@ public struct Workspace {
             case moveFurniture(UUID, ScenePoint, Int)
             case hideFurniture(UUID)
             case undoLastFurnitureEditButtonTapped
+            case addStorey(String)
         }
 
         @FeatureEnvironment(\.uuid) var uuid
@@ -531,6 +532,15 @@ public struct Workspace {
                     } catch {
                         state.error = error.localizedDescription
                     }
+                case .addStorey(let name):
+                    let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !label.isEmpty else { return }
+                    guard !state.storeys.contains(where: { $0.name == label }) else {
+                        state.error = "Kondygnacja o tej nazwie już istnieje."
+                        return
+                    }
+                    state.storeys.append(Storey(id: uuid(), name: label, heightMm: 0))
+                    state.error = nil
                 case .undoLastFurnitureEditButtonTapped:
                     state.undoLastFurnitureEdit()
                 case .undoLastPartButtonTapped:
@@ -785,6 +795,7 @@ public struct Workspace {
                         state.isPaywallPresented = true
                         return
                     }
+                    try validatePlanningConflicts(floors)
                     let plans = try floors.map { try $0.makePlan() }
                     var variant = FloorVariant(
                         id: uuid(), floorIDs: floors.map(\.id),

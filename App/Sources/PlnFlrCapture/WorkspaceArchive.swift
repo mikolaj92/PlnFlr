@@ -79,7 +79,7 @@ public struct WorkspaceArchive: Codable, Equatable, Sendable {
             scans = try container.decode([ScanRecord].self, forKey: .scans)
             floors = try container.decode([FloorRecord].self, forKey: .floors)
             selectedFloorIDs = try container.decode([UUID].self, forKey: .selectedFloorIDs)
-            planningScope = try container.decodeIfPresent(PlanningScope.self, forKey: .planningScope)
+            planningScope = (try? container.decodeIfPresent(PlanningScope.self, forKey: .planningScope)) ?? nil
             splitAtM = try container.decode(String.self, forKey: .splitAtM)
             splitAxis = try container.decode(SplitAxis.self, forKey: .splitAxis)
             geometryCorrections = try container.decodeIfPresent([GeometryCorrection].self, forKey: .geometryCorrections) ?? []
