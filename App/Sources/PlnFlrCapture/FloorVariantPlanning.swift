@@ -19,7 +19,9 @@ extension Workspace.Project.State {
         let ids: [UUID]
         switch planningScope {
         case .room(let id): ids = [id]
-        case .storey(let name): ids = floors.filter { $0.storey == name }.map(\.id)
+        case .storey(let key):
+            guard let storeyID = UUID(uuidString: key) else { throw PlanningScopeError.missing }
+            ids = floors.filter { $0.storeyID == storeyID }.map(\.id)
         case .house: ids = floors.map(\.id)
         }
         guard !ids.isEmpty else { throw PlanningScopeError.empty }
@@ -72,6 +74,7 @@ extension Workspace.State {
         guard let p = projects.firstIndex(where: { $0.id == projectID }) else { return }
         do {
             let floors = try projects[p].floorsForPlanning(ids)
+            try projects[p].validatePlanningConflicts(floors)
             guard canPlan(floors) else {
                 isPaywallPresented = true
                 return

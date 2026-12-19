@@ -8,9 +8,7 @@ Przebieg RoomPlan dotyczy jednej kondygnacji. `StructureBuilder` składa pokoje,
 
 Wspólny podgląd skanów obsługuje ręczne przesunięcie, obrót i wysokość. Nie wyrównuje automatycznie osobnych sesji ani nie usuwa zdublowanych ścian. Wydzielanie `ModelPart` wybiera węzły bez zmiany ich położenia; nie jest cięciem geometrii. Importer podłóg nie jest ogólnym edytorem USDZ. Warianty USDZ wymagają sprawdzenia na rzeczywistych plikach.
 
-Projekt zawiera skany, podłogi, części i meble, ale nie ma trwałego rejestru kondygnacji ani relacji pokoi do kondygnacji. `storey` jest etykietą podłogi. Wybór pokoju/kondygnacji/domu w planowaniu korzysta z podłóg, nie z niezależnej mapy bazowej. Zapis mebli i proste bryły nie zapewniają powiązania obiektów z pokojem, kondygnacją lub skanem.
-
-Warunek gotowości tych zakresów: zapisać i otworzyć dom z dwiema kondygnacjami i pokojem bez podłogi. Bez odczytu `floors`/`floorVariants` trzeba uzyskać trwałe identyfikatory pokoi i jednoznacznych rodziców. Wybór pokoju, kondygnacji i domu musi zwracać właściwe zbiory oraz zgodny podgląd źródeł, także po zmianie wariantu podłogi. Znany punkt i wysokość na obu kondygnacjach trzeba sprawdzić względem pomiarów. Korekta skanu i ponowne otwarcie muszą zachować położenie powiązanych obiektów oraz oryginalne źródła. Brak rejestru i relacji blokuje spełnienie tego warunku; test zapisu kolekcji mebli go nie zastępuje.
+Projekt zawiera trwały rejestr kondygnacji, a pokój wskazuje kondygnację identyfikatorem. Wybór zakresu (pokój, kondygnacja, dom) zasila mapę, podgląd ułożonych elementów i obliczenia. Przed obliczeniem kernel mierzy przecięcie rzutów powierzchni zakresu we wspólnym układzie domu, z odjętymi otworami: dodatnie pole przecięcia przerywa obliczenie tak samo jak obrys niemożliwy do zmierzenia, a brak przypisania do kondygnacji nie jest dowodem rozdzielenia. Zapis mebli i proste bryły nie zapewniają powiązania obiektów z pokojem ani kondygnacją.
 
 Odłączenie części i cofanie nie mogą niszczyć oryginałów. Eksport części lub całości do USDZ nie zastępuje źródeł.
 
