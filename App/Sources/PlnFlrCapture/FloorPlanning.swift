@@ -18,6 +18,28 @@ public enum FloorFinish: String, Codable, Equatable, Sendable {
     }
 }
 
+extension Workspace.Project.State {
+    func validatePlanningConflicts(_ floors: [Workspace.Floor.State]) throws {
+        for (index, first) in floors.enumerated() {
+            for second in floors.dropFirst(index + 1) {
+                guard !assignedStoreysDiffer(first, second) else { continue }
+                switch footprintOverlap(first.room, second.room) {
+                case .separated: continue
+                case .overlaps(let areaMm2):
+                    throw PlanningConflictError.overlap(first.name, second.name, areaMm2)
+                case .undecidable:
+                    throw PlanningConflictError.unmeasured(first.name, second.name)
+                }
+            }
+        }
+    }
+}
+
+private func assignedStoreysDiffer(_ first: Workspace.Floor.State, _ second: Workspace.Floor.State) -> Bool {
+    guard let firstID = first.storeyID, let secondID = second.storeyID else { return false }
+    return firstID != secondID
+}
+
 extension Workspace.Floor.State {
     mutating func copyMaterial(from other: Self) {
         material = other.material

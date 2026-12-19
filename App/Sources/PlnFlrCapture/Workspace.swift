@@ -461,6 +461,7 @@ public struct Workspace {
             case moveFurniture(UUID, ScenePoint, Int)
             case hideFurniture(UUID)
             case undoLastFurnitureEditButtonTapped
+            case addStorey(String)
         }
 
         @FeatureEnvironment(\.uuid) var uuid
@@ -535,6 +536,16 @@ public struct Workspace {
                     state.undoLastFurnitureEdit()
                 case .undoLastPartButtonTapped:
                     if let id = state.parts.last?.id { state.detachPart(id) }
+                case .addStorey(let name):
+                    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return }
+                    guard !state.storeys.contains(where: { $0.name == trimmed }) else {
+                        state.error = "Kondygnacja o tej nazwie już istnieje."
+                        return
+                    }
+                    let height = (state.storeys.map(\.heightMm).max() ?? -2600) + 2600
+                    state.storeys.append(Storey(id: uuid(), name: trimmed, heightMm: height))
+                    state.error = nil
                 case .scans:
                     break
                 case .undoLastScanPlacementButtonTapped:
@@ -785,6 +796,7 @@ public struct Workspace {
                         state.isPaywallPresented = true
                         return
                     }
+                    try state.projects[p].validatePlanningConflicts(floors)
                     let plans = try floors.map { try $0.makePlan() }
                     var variant = FloorVariant(
                         id: uuid(), floorIDs: floors.map(\.id),

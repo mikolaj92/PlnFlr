@@ -158,6 +158,7 @@ public struct WorkspaceView: View {
                             FloorView(store: floor,
                                       locked: !store.hasPro && store.freeRoomID != nil && store.freeRoomID != floor.accessID,
                                       editable: project.activeFloorVariant?.floorIDs.contains(floor.floorID) == true,
+                                      storeys: project.storeys,
                                       resultIsCurrent: project.selectedPlans != nil) {
                                 store.send(.planSelectedFloorsButtonTapped(project.id))
                             }
@@ -914,19 +915,31 @@ private struct ScanRowView: View {
 
 private struct RoomSelectionView: View {
     @Bindable var store: StoreOf<Workspace.Project>
+    @State private var newStoreyName = ""
+
     var body: some View {
         VStack(alignment: .leading) {
             Text("Wybierz zakres").font(.headline)
             HStack {
                 Button("Cały dom") { $store.planningScope.wrappedValue = .house }
                     .accessibilityAddTraits(store.planningScope == .house ? .isSelected : [])
-                ForEach(Array(Set(store.floors.compactMap(\.storey).filter { !$0.isEmpty })).sorted(), id: \.self) { storey in
+                ForEach(Array(Set((store.storeys.map(\.name) + store.floors.compactMap(\.storey)).filter { !$0.isEmpty })).sorted(), id: \.self) { storey in
                     Button(storey) {
                         $store.planningScope.wrappedValue = .storey(storey)
                     }
                     .accessibilityLabel("Kondygnacja: \(storey)")
                     .accessibilityAddTraits(store.planningScope == .storey(storey) ? .isSelected : [])
                 }
+            }
+            HStack {
+                TextField("Nazwa kondygnacji", text: $newStoreyName)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("newStoreyName")
+                Button("Dodaj kondygnację") {
+                    store.send(.addStorey(newStoreyName))
+                    newStoreyName = ""
+                }
+                .accessibilityIdentifier("addStorey")
             }
             ScrollView(.horizontal) {
                 HStack {
@@ -999,13 +1012,15 @@ public struct FloorView: View {
     @Bindable public var store: StoreOf<Workspace.Floor>
     public var locked: Bool
     public var editable: Bool
+    public var storeys: [Storey]
     public var onPlan: () -> Void
     public var resultIsCurrent: Bool
 
-    public init(store: StoreOf<Workspace.Floor>, locked: Bool = false, editable: Bool = true, resultIsCurrent: Bool = true, onPlan: @escaping () -> Void) {
+    public init(store: StoreOf<Workspace.Floor>, locked: Bool = false, editable: Bool = true, storeys: [Storey] = [], resultIsCurrent: Bool = true, onPlan: @escaping () -> Void) {
         self.store = store
         self.locked = locked
         self.editable = editable
+        self.storeys = storeys
         self.resultIsCurrent = resultIsCurrent
         self.onPlan = onPlan
     }
@@ -1013,13 +1028,13 @@ public struct FloorView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             TextField("Nazwa pokoju", text: $store.name).font(.title2.bold())
-            TextField("Kondygnacja (pusta = nieznana)", text: Binding(
-                get: { store.storey ?? "" },
-                set: { value in
-                    let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                    $store.storey.wrappedValue = name.isEmpty ? nil : name
+            Picker("Kondygnacja", selection: $store.storeyID) {
+                Text("Kondygnacja nieprzypisana").tag(UUID?.none)
+                ForEach(storeys, id: \.id) { storey in
+                    Text(storey.name).tag(UUID?.some(storey.id))
                 }
-            ))
+            }
+            .accessibilityIdentifier("floorStorey")
             Text(editable ? "Wariant podłogi" : "Stan obecny — utwórz wariant przed edycją materiału").font(.headline)
             Text("Ilości są szacunkiem zależnym od geometrii i wymiarów. Kolor podglądu nie oznacza produktu ani ceny.")
                 .font(.caption).foregroundStyle(.secondary)
