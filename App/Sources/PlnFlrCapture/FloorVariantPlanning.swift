@@ -20,11 +20,8 @@ extension Workspace.Project.State {
         switch planningScope {
         case .room(let id): ids = [id]
         case .storey(let name):
-            if let storey = storeys.first(where: { $0.name == name }) {
-                ids = floors.filter { $0.storeyID == storey.id }.map(\.id)
-            } else {
-                ids = floors.filter { $0.storey == name }.map(\.id)
-            }
+            guard let storey = storeys.first(where: { $0.name == name }) else { throw PlanningScopeError.empty }
+            ids = floors.filter { storeyID(for: $0) == storey.id }.map(\.id)
         case .house: ids = floors.map(\.id)
         }
         guard !ids.isEmpty else { throw PlanningScopeError.empty }
@@ -43,9 +40,16 @@ extension Workspace.Project.State {
         }
     }
 
+    var storeyHeights: [UUID: Int] {
+        var heights: [UUID: Int] = [:]
+        for storey in storeys { heights[storey.id] = storey.heightMm }
+        return heights
+    }
+
     var selectedPlans: [Workspace.Floor.State]? {
         guard let selected = try? resolvePlanningScope(),
               plannedScope == planningScope,
+              plannedStoreyHeights == storeyHeights,
               plannedInputs == selected.map(FloorSnapshot.init),
               selected.allSatisfy({ $0.plan != nil }) else { return nil }
         return selected
@@ -67,6 +71,7 @@ extension Workspace.State {
         }
         if let resolved = try? projects[p].resolvePlanningScope(), resolved.map(\.id) == floors.map(\.id) {
             projects[p].plannedScope = projects[p].planningScope
+            projects[p].plannedStoreyHeights = projects[p].storeyHeights
             projects[p].plannedInputs = floors.map(FloorSnapshot.init)
         }
         if !hasPro && freeRoomID == nil { freeRoomID = floors.first?.accessID }
@@ -85,6 +90,9 @@ extension Workspace.State {
             let plans = try floors.map { try $0.makePlan() }
             commitPlans(plans, floors: floors, projectIndex: p)
         } catch let error as PlanningConflictError {
+            projects[p].plannedScope = nil
+            projects[p].plannedStoreyHeights = nil
+            projects[p].plannedInputs = nil
             projects[p].error = error.localizedDescription
         } catch {
             if isScopePlanning || ids.count != 1 { projects[p].error = error.localizedDescription }

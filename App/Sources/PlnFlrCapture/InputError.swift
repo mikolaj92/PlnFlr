@@ -19,9 +19,9 @@ enum PlanningConflictError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .overlap(let first, let second, let areaMm2):
-            "Powierzchnie \(first) i \(second) nakładają się na \(approximateArea(areaMm2)) w tych samych współrzędnych. Popraw geometrię albo przypisz pokoje do różnych kondygnacji."
+            "Powierzchnie \(first) i \(second) nakładają się na \(approximateArea(areaMm2)) we wspólnych współrzędnych domu. Popraw geometrię albo przypisz pokoje do różnych kondygnacji."
         case .unmeasured(let first, let second):
-            "Nie zmierzono przecięcia powierzchni \(first) i \(second): obrys nie jest wypukły. Rozdziel obrys na prostsze powierzchnie albo przypisz pokoje do różnych kondygnacji."
+            "Nie zmierzono przecięcia powierzchni \(first) i \(second): obrys przecina sam siebie albo ma zerowe pole. Podziel powierzchnię albo przypisz pokoje do różnych kondygnacji."
         }
     }
 }

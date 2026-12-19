@@ -20,6 +20,7 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
     public let name: String
     public let storey: String?
     public let storeyID: UUID?
+    public let scanID: UUID?
     public let room: Room
     public let thresholds: [Threshold]
     public let windows: [Opening]
@@ -64,6 +65,7 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
         )
         state.storey = storey
         state.storeyID = storeyID
+        state.scanID = scanID
         state.material = material
         state.packSize = packSize
         state.groutMm = groutMm
@@ -321,6 +323,7 @@ public struct Workspace {
             public var name: String
             public var storey: String?
             public var storeyID: UUID?
+            public var scanID: UUID?
             public var plan: LayoutPlan?
             public var plankLengthM: String
             public var plankWidthM: String
@@ -339,7 +342,8 @@ public struct Workspace {
                 plankWidthM: String = "0.156",
                 plan: LayoutPlan? = nil,
                 error: String? = nil,
-                accessID: UUID? = nil
+                accessID: UUID? = nil,
+                scanID: UUID? = nil
             ) {
                 self.accessID = accessID ?? id
                 self.error = error
@@ -352,6 +356,7 @@ public struct Workspace {
                 self.room = room
                 self.thresholds = thresholds
                 self.windows = windows
+                self.scanID = scanID
             }
         }
 
@@ -398,6 +403,7 @@ public struct Workspace {
             public var selectedFloorIDs: [UUID]
             public var planningScope: PlanningScope?
             public var plannedScope: PlanningScope?
+            public var plannedStoreyHeights: [UUID: Int]?
             public var plannedInputs: [FloorSnapshot]?
             public var splitAtM: String
             public var splitAxis: SplitAxis
@@ -892,7 +898,8 @@ public struct Workspace {
                             name: capturedRoom.name,
                             room: capturedRoom.room,
                             thresholds: capturedRoom.thresholds,
-                            windows: capturedRoom.windows
+                            windows: capturedRoom.windows,
+                            scanID: scan.id
                         )
                         floorIDs.append(floor.floorID)
                         state.projects[index].floors.append(floor)
@@ -952,6 +959,8 @@ public struct Workspace {
                     second.storey = original.storey
                     first.storeyID = original.storeyID
                     second.storeyID = original.storeyID
+                    first.scanID = original.scanID
+                    second.scanID = original.scanID
                     let correction = GeometryCorrection(
                         id: uuid(),
                         operation: .split(axis: state.projects[index].splitAxis, atMm: atMm),
@@ -988,6 +997,7 @@ public struct Workspace {
                     item.copyMaterial(from: selected[0])
                     item.storey = selected[0].storey == selected[1].storey ? selected[0].storey : nil
                     item.storeyID = selected[0].storeyID
+                    item.scanID = selected[0].scanID == selected[1].scanID ? selected[0].scanID : nil
                     let correction = GeometryCorrection(
                         id: uuid(),
                         operation: .join,

@@ -19,11 +19,37 @@ public enum FloorFinish: String, Codable, Equatable, Sendable {
 }
 
 extension Workspace.Project.State {
+    func storeyID(for floor: Workspace.Floor.State) -> UUID? {
+        if let assigned = floor.storeyID { return assigned }
+        guard let label = floor.storey?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty else { return nil }
+        return storeys.first { $0.name == label }?.id
+    }
+
+    func houseFrame(_ floor: Workspace.Floor.State) throws -> Room {
+        let transform = scans.first { $0.id == floor.scanID }?.transform ?? .identity
+        guard transform != .identity else { return floor.room }
+        func placed(_ vertices: [Vertex]) throws -> [Vertex] {
+            rotatePoints(vertices, angleDeg: -transform.yawDegrees).map {
+                Vertex($0.xMm + transform.xMm, $0.yMm + transform.yMm)
+            }
+        }
+        return try Room(try placed(floor.room.outer.vertices).makeRing(), holes: floor.room.holes.map { try placed($0.vertices).makeRing() })
+    }
+
+    func placedFloors() throws -> [Workspace.Floor.State] {
+        try resolvePlanningScope().map { floor in
+            var placed = floor
+            placed.room = try houseFrame(floor)
+            return placed
+        }
+    }
+
     func validatePlanningConflicts(_ floors: [Workspace.Floor.State]) throws {
         for (index, first) in floors.enumerated() {
+            let firstRoom = try houseFrame(first)
             for second in floors.dropFirst(index + 1) {
                 guard !assignedStoreysDiffer(first, second) else { continue }
-                switch footprintOverlap(first.room, second.room) {
+                switch footprintOverlap(firstRoom, try houseFrame(second)) {
                 case .separated: continue
                 case .overlaps(let areaMm2):
                     throw PlanningConflictError.overlap(first.name, second.name, areaMm2)
@@ -32,6 +58,12 @@ extension Workspace.Project.State {
                 }
             }
         }
+    }
+}
+
+extension Array where Element == Vertex {
+    func makeRing() throws -> Ring {
+        try Ring(self)
     }
 }
 

@@ -124,7 +124,7 @@ public struct WorkspaceView: View {
                         }
                         WelcomeView(store: store)
                     } else {
-                        HouseCanvas(floors: (try? project.resolvePlanningScope()) ?? [], selectedID: project.selectedFloorIDs.first)
+                        HouseCanvas(floors: (try? project.placedFloors()) ?? [], selectedID: project.selectedFloorIDs.first)
                             .frame(height: 220)
                             .padding()
                             .background(.quaternary, in: .rect(cornerRadius: 16))
@@ -923,12 +923,12 @@ private struct RoomSelectionView: View {
             HStack {
                 Button("Cały dom") { $store.planningScope.wrappedValue = .house }
                     .accessibilityAddTraits(store.planningScope == .house ? .isSelected : [])
-                ForEach(Array(Set((store.storeys.map(\.name) + store.floors.compactMap(\.storey)).filter { !$0.isEmpty })).sorted(), id: \.self) { storey in
-                    Button(storey) {
-                        $store.planningScope.wrappedValue = .storey(storey)
+                ForEach(store.storeys.sorted { $0.name < $1.name }, id: \.id) { storey in
+                    Button(storey.name) {
+                        $store.planningScope.wrappedValue = .storey(storey.name)
                     }
-                    .accessibilityLabel("Kondygnacja: \(storey)")
-                    .accessibilityAddTraits(store.planningScope == .storey(storey) ? .isSelected : [])
+                    .accessibilityLabel("Kondygnacja: \(storey.name)")
+                    .accessibilityAddTraits(store.planningScope == .storey(storey.name) ? .isSelected : [])
                 }
             }
             HStack {

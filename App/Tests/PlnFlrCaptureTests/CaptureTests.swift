@@ -103,7 +103,7 @@ import Testing
     let secondPlan = try second.makePlan()
 
     await store.send(.createFloorVariantButtonTapped(projectID)) {
-        $0.projects[0].plannedScope = .house
+        $0.projects[0].plannedScope = .house; $0.projects[0].plannedStoreyHeights = [:]
         $0.projects[0].plannedInputs = [FloorSnapshot(first), FloorSnapshot(second)]
         $0.projects[0].floors[0].plan = firstPlan
         $0.projects[0].floors[1].plan = secondPlan
