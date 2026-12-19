@@ -20,7 +20,6 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
     public let name: String
     public let storey: String?
     public let storeyID: UUID?
-    public let scanID: UUID?
     public let room: Room
     public let thresholds: [Threshold]
     public let windows: [Opening]
@@ -65,7 +64,6 @@ public struct FloorSnapshot: Codable, Equatable, Sendable {
         )
         state.storey = storey
         state.storeyID = storeyID
-        state.scanID = scanID
         state.material = material
         state.packSize = packSize
         state.groutMm = groutMm
@@ -323,7 +321,6 @@ public struct Workspace {
             public var name: String
             public var storey: String?
             public var storeyID: UUID?
-            public var scanID: UUID?
             public var plan: LayoutPlan?
             public var plankLengthM: String
             public var plankWidthM: String
@@ -342,8 +339,7 @@ public struct Workspace {
                 plankWidthM: String = "0.156",
                 plan: LayoutPlan? = nil,
                 error: String? = nil,
-                accessID: UUID? = nil,
-                scanID: UUID? = nil
+                accessID: UUID? = nil
             ) {
                 self.accessID = accessID ?? id
                 self.error = error
@@ -356,7 +352,6 @@ public struct Workspace {
                 self.room = room
                 self.thresholds = thresholds
                 self.windows = windows
-                self.scanID = scanID
             }
         }
 
@@ -403,7 +398,6 @@ public struct Workspace {
             public var selectedFloorIDs: [UUID]
             public var planningScope: PlanningScope?
             public var plannedScope: PlanningScope?
-            public var plannedStoreyHeights: [UUID: Int]?
             public var plannedInputs: [FloorSnapshot]?
             public var splitAtM: String
             public var splitAxis: SplitAxis
@@ -467,7 +461,6 @@ public struct Workspace {
             case moveFurniture(UUID, ScenePoint, Int)
             case hideFurniture(UUID)
             case undoLastFurnitureEditButtonTapped
-            case addStorey(String)
         }
 
         @FeatureEnvironment(\.uuid) var uuid
@@ -542,16 +535,6 @@ public struct Workspace {
                     state.undoLastFurnitureEdit()
                 case .undoLastPartButtonTapped:
                     if let id = state.parts.last?.id { state.detachPart(id) }
-                case .addStorey(let name):
-                    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !trimmed.isEmpty else { return }
-                    guard !state.storeys.contains(where: { $0.name == trimmed }) else {
-                        state.error = "Kondygnacja o tej nazwie już istnieje."
-                        return
-                    }
-                    let height = (state.storeys.map(\.heightMm).max() ?? -2600) + 2600
-                    state.storeys.append(Storey(id: uuid(), name: trimmed, heightMm: height))
-                    state.error = nil
                 case .scans:
                     break
                 case .undoLastScanPlacementButtonTapped:
@@ -802,7 +785,6 @@ public struct Workspace {
                         state.isPaywallPresented = true
                         return
                     }
-                    try state.projects[p].validatePlanningConflicts(floors)
                     let plans = try floors.map { try $0.makePlan() }
                     var variant = FloorVariant(
                         id: uuid(), floorIDs: floors.map(\.id),
@@ -898,8 +880,7 @@ public struct Workspace {
                             name: capturedRoom.name,
                             room: capturedRoom.room,
                             thresholds: capturedRoom.thresholds,
-                            windows: capturedRoom.windows,
-                            scanID: scan.id
+                            windows: capturedRoom.windows
                         )
                         floorIDs.append(floor.floorID)
                         state.projects[index].floors.append(floor)
@@ -959,8 +940,6 @@ public struct Workspace {
                     second.storey = original.storey
                     first.storeyID = original.storeyID
                     second.storeyID = original.storeyID
-                    first.scanID = original.scanID
-                    second.scanID = original.scanID
                     let correction = GeometryCorrection(
                         id: uuid(),
                         operation: .split(axis: state.projects[index].splitAxis, atMm: atMm),
@@ -997,7 +976,6 @@ public struct Workspace {
                     item.copyMaterial(from: selected[0])
                     item.storey = selected[0].storey == selected[1].storey ? selected[0].storey : nil
                     item.storeyID = selected[0].storeyID
-                    item.scanID = selected[0].scanID == selected[1].scanID ? selected[0].scanID : nil
                     let correction = GeometryCorrection(
                         id: uuid(),
                         operation: .join,

@@ -1,4 +1,5 @@
 /// Axis-aligned clip and inset. Matches pyclipper goldens on rectangles.
+/// Arbitrary polygons need Clipper; add it when a non-rect golden fails.
 
 func clean(_ path: [Vertex]) -> [Vertex] {
     var points = path
@@ -48,64 +49,6 @@ public func normalizeRing(_ outer: [Vertex]) -> [Vertex] {
         points.reverse()
     }
     return points
-}
-
-func cross(_ a: Vertex, _ b: Vertex, _ c: Vertex) -> Int {
-    (b.xMm - a.xMm) * (c.yMm - a.yMm) - (b.yMm - a.yMm) * (c.xMm - a.xMm)
-}
-
-func triangulate(_ ring: [Vertex]) -> [[Vertex]]? {
-    let points = normalizeRing(ring)
-    guard points.count >= 3, abs(signedAreaMm2(points)) >= 1 else { return nil }
-    var remaining = Array(points.indices)
-    var triangles: [[Vertex]] = []
-    while remaining.count > 3 {
-        var earFound = false
-        for position in remaining.indices {
-            let previous = remaining[(position + remaining.count - 1) % remaining.count]
-            let current = remaining[position]
-            let next = remaining[(position + 1) % remaining.count]
-            let a = points[previous]
-            let b = points[current]
-            let c = points[next]
-            guard cross(a, b, c) > 0 else { continue }
-            let inside = remaining.contains { candidate in
-                candidate != previous && candidate != current && candidate != next
-                    && cross(a, b, points[candidate]) >= 0
-                    && cross(b, c, points[candidate]) >= 0
-                    && cross(c, a, points[candidate]) >= 0
-            }
-            guard !inside else { continue }
-            triangles.append([a, b, c])
-            remaining.remove(at: position)
-            earFound = true
-            break
-        }
-        guard earFound else { return nil }
-    }
-    triangles.append(remaining.map { points[$0] })
-    let shoelace = { (vertices: [Vertex]) in
-        var sum = 0
-        for i in vertices.indices {
-            let j = (i + 1) % vertices.count
-            sum += vertices[i].xMm * vertices[j].yMm
-            sum -= vertices[j].xMm * vertices[i].yMm
-        }
-        return sum
-    }
-    guard triangles.reduce(0, { $0 + shoelace($1) }) == shoelace(points) else { return nil }
-    return triangles
-}
-
-public func overlapAreaMm2(_ a: [Vertex], _ b: [Vertex]) -> Int? {
-    guard let first = triangulate(a), let second = triangulate(b) else { return nil }
-    var area = 0
-    for piece in first {
-        for other in second {
-            area += areaMm2(intersectConvex(piece, other))
-        }
-    }
-    return area
 }
 
 func isOrthogonal(_ vertices: [Vertex]) -> Bool {
